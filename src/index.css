@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace;
+
+  --text-2xs: 0.6875rem;
+
+  /* Design tokens for the "instrument panel" look: near-black chrome, a
+     single cool accent, and desaturated surfaces so the *brand colors under
+     analysis* are always the most saturated thing on screen. */
+  --color-canvas: #0a0b0d;
+  --color-surface: #131519;
+  --color-surface-raised: #1a1d22;
+  --color-border: #262a31;
+  --color-border-strong: #383e47;
+  --color-ink: #e8eaed;
+  --color-ink-muted: #9aa1ac;
+  --color-ink-faint: #5c6370;
+  --color-accent: #7dd3c0;
+  --color-accent-dim: #3f5b56;
+  --color-warn: #e8a15c;
+
+  /* shadcn/ui semantic tokens, mapped onto the palette above rather than a
+     separate scale, so shadcn components share this app's single dark
+     theme. No light-mode `.dark` split - this app has one theme only.
+     `warn` (amber) doubles as `destructive` since there's no dedicated red
+     in the palette; primary and accent both resolve to the same brand
+     teal since there's only one brand accent color. */
+  --color-background: var(--color-canvas);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-surface-raised);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-accent);
+  --color-primary-foreground: var(--color-canvas);
+  --color-secondary: var(--color-surface-raised);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: var(--color-surface);
+  --color-muted-foreground: var(--color-ink-muted);
+  --color-accent-foreground: var(--color-canvas);
+  --color-destructive: var(--color-warn);
+  --color-destructive-foreground: var(--color-canvas);
+  --color-input: var(--color-border-strong);
+  --color-ring: var(--color-accent);
+
+  --radius: 0.5rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-canvas text-ink;
+    font-feature-settings: 'tnum' 1; /* tabular numerals for readouts */
+  }
+
+  ::selection {
+    background: var(--color-accent-dim);
+    color: var(--color-ink);
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* react-colorful ships no stylesheet of its own (layout is inline styles) -
+   these classnames are its documented override hooks, tuned to match this
+   app's rounded, dark-surfaced look. */
+@layer components {
+  .react-colorful {
+    width: 200px;
+    height: 200px;
+  }
+
+  .react-colorful__saturation {
+    border-radius: var(--radius-sm);
+  }
+
+  .react-colorful__hue {
+    height: 14px;
+    margin-top: 12px;
+    border-radius: 9999px;
+  }
+
+  .react-colorful__pointer {
+    width: 16px;
+    height: 16px;
+  }
+}

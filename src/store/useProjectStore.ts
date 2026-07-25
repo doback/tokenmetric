@@ -1,0 +1,116 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { AnalysisSpace, BrandColor, Project } from '@/types/color';
+import { sampleProject } from '@/data/sampleProject';
+import { detectInputFormat, makeColorId, normalizeToHex } from '@/lib/color/parse';
+
+interface ProjectStore {
+  project: Project;
+
+  addColor: (rawInput: string, name?: string) => { ok: true } | { ok: false; error: string };
+  updateColorName: (id: string, name: string) => void;
+  updateColorValue: (id: string, rawInput: string) => { ok: true } | { ok: false; error: string };
+  removeColor: (id: string) => void;
+  moveColor: (id: string, toId: string) => void;
+
+  setBackground: (rawInput: string) => { ok: true } | { ok: false; error: string };
+  setAnalysisSpace: (space: AnalysisSpace) => void;
+  setProjectName: (name: string) => void;
+
+  resetToSample: () => void;
+}
+
+/**
+ * All persistence lives behind this one hook. If you later swap
+ * localStorage for a real backend, the `persist` middleware below is the
+ * only thing that changes - every component just keeps calling
+ * useProjectStore() as normal.
+ */
+export const useProjectStore = create<ProjectStore>()(
+  persist(
+    (set, get) => ({
+      project: sampleProject,
+
+      addColor: (rawInput, name) => {
+        const hex = normalizeToHex(rawInput);
+        if (!hex) return { ok: false, error: `Couldn't parse "${rawInput}" as a color.` };
+
+        const newColor: BrandColor = {
+          id: makeColorId(),
+          name: name?.trim() || `Color ${get().project.colors.length + 1}`,
+          hex,
+          inputFormat: detectInputFormat(rawInput),
+          rawInput,
+        };
+
+        set((state) => ({
+          project: { ...state.project, colors: [...state.project.colors, newColor] },
+        }));
+        return { ok: true };
+      },
+
+      updateColorName: (id, name) => {
+        set((state) => ({
+          project: {
+            ...state.project,
+            colors: state.project.colors.map((c) => (c.id === id ? { ...c, name } : c)),
+          },
+        }));
+      },
+
+      updateColorValue: (id, rawInput) => {
+        const hex = normalizeToHex(rawInput);
+        if (!hex) return { ok: false, error: `Couldn't parse "${rawInput}" as a color.` };
+
+        set((state) => ({
+          project: {
+            ...state.project,
+            colors: state.project.colors.map((c) =>
+              c.id === id ? { ...c, hex, inputFormat: detectInputFormat(rawInput), rawInput } : c
+            ),
+          },
+        }));
+        return { ok: true };
+      },
+
+      removeColor: (id) => {
+        set((state) => ({
+          project: { ...state.project, colors: state.project.colors.filter((c) => c.id !== id) },
+        }));
+      },
+
+      /** Repositions the color with id `id` to sit at `toId`'s current index (drag-to-reorder in the sidebar palette). */
+      moveColor: (id, toId) => {
+        set((state) => {
+          const colors = state.project.colors;
+          const fromIndex = colors.findIndex((c) => c.id === id);
+          const toIndex = colors.findIndex((c) => c.id === toId);
+          if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return state;
+
+          const next = [...colors];
+          const [moved] = next.splice(fromIndex, 1);
+          next.splice(toIndex, 0, moved);
+          return { project: { ...state.project, colors: next } };
+        });
+      },
+
+      setBackground: (rawInput) => {
+        const hex = normalizeToHex(rawInput);
+        if (!hex) return { ok: false, error: `Couldn't parse "${rawInput}" as a color.` };
+        set((state) => ({ project: { ...state.project, background: hex } }));
+        return { ok: true };
+      },
+
+      setAnalysisSpace: (space) => {
+        set((state) => ({ project: { ...state.project, analysisSpace: space } }));
+      },
+
+      setProjectName: (name) => {
+        set((state) => ({ project: { ...state.project, name } }));
+      },
+
+      resetToSample: () => set({ project: sampleProject }),
+    }),
+    { name: 'brand-color-lab/project' }
+  )
+);

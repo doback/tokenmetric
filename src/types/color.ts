@@ -1,0 +1,48 @@
+/**
+ * The color spaces a user can pick to drive BOTH the lightness axis of the
+ * 2D chart and the axes of the 3D plot. Keeping this as a single setting
+ * (rather than hard-coding CAM02 everywhere) is what lets us add more
+ * spaces later without touching the chart components.
+ */
+export type AnalysisSpace = 'cam02ucs' | 'oklab' | 'lab' | 'lch' | 'hsl';
+
+export type InputFormat = 'hex' | 'rgb' | 'hsl';
+
+export interface BrandColor {
+  id: string;
+  name: string;
+  /** Normalized, always-valid hex string, e.g. "#FF7A45". Source of truth. */
+  hex: string;
+  /** What format the user originally typed, purely for display in the input field. */
+  inputFormat: InputFormat;
+  /** The raw string the user typed, kept so we can show it back to them. */
+  rawInput: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  /** Reference color that contrast ratios are measured against. */
+  background: string;
+  colors: BrandColor[];
+  analysisSpace: AnalysisSpace;
+  contrastFormula: 'wcag2'; // 'apca' arrives in phase 2
+}
+
+/**
+ * Derived (never stored) per-color readout used by both charts.
+ * Everything here is recomputed from `hex` + `background` + `analysisSpace`
+ * whenever the project changes, so the store never gets out of sync with
+ * the underlying color math.
+ */
+export interface ColorReadout {
+  color: BrandColor;
+  /** 0-100 lightness value in the currently selected analysis space. */
+  lightness: number;
+  /** WCAG 2 contrast ratio against the project's background, 1-21. */
+  contrast: number;
+  /** 3D coordinates in the currently selected analysis space. */
+  coords3d: { x: number; y: number; z: number };
+  /** Axis labels for the 3D plot, specific to the selected analysis space. */
+  axisLabels: { x: string; y: string; z: string };
+}

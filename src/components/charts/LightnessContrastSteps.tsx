@@ -1,0 +1,143 @@
+import { useMemo } from 'react';
+import type { BrandColor } from '@/types/color';
+import { generateRampAtSteps } from '@/lib/color/ramp';
+import { contrastRatio, wcagLevelForText, type WcagLevel } from '@/lib/color/contrast';
+import { labLightness } from '@/lib/color/lightnessPlanner';
+
+interface Props {
+  colors: BrandColor[];
+  background: string;
+  /** Lightness steps to render, derived from the core colors + Lightness Planner candidates (see lib/color/lightnessPlanner.ts). */
+  steps: number[];
+}
+
+interface StepCell {
+  step: number;
+  hex: string;
+  ratio: number;
+  level: WcagLevel;
+  /** True if this step matches the color's own original (base) lightness, rather than a generated tint/shade. */
+  isOrigin: boolean;
+}
+
+const LEVEL_LABEL: Record<WcagLevel, string> = {
+  fail: 'Fail',
+  'AA-large': 'AA',
+  AA: 'AA',
+  AAA: 'AAA',
+};
+
+const LEVEL_COLOR: Record<WcagLevel, string> = {
+  fail: 'text-warn',
+  'AA-large': 'text-ink-faint',
+  AA: 'text-ink',
+  AAA: 'text-accent',
+};
+
+/** Relative luminance threshold for picking readable text over a swatch. */
+function isLight(hex: string): boolean {
+  const v = hex.replace('#', '');
+  const r = parseInt(v.slice(0, 2), 16);
+  const g = parseInt(v.slice(2, 4), 16);
+  const b = parseInt(v.slice(4, 6), 16);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6;
+}
+
+function Cell({ cell }: { cell: StepCell }) {
+  const textColor = isLight(cell.hex) ? '#1a1a1a' : '#f9f9f8';
+  return (
+    <div
+      className="relative flex w-28 flex-shrink-0 flex-col gap-0.5 px-3 py-2.5"
+      style={{
+        backgroundColor: cell.hex,
+        color: textColor,
+        boxShadow: cell.isOrigin ? `inset 0 0 0 2px ${textColor}` : undefined,
+      }}
+      aria-label={`Lightness ${cell.step}, ${cell.hex}, contrast ${cell.ratio.toFixed(2)}:1, ${LEVEL_LABEL[cell.level]}${cell.isOrigin ? ', original brand color' : ''}`}
+    >
+      {cell.isOrigin && (
+        <span
+          className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+          style={{ backgroundColor: textColor }}
+          title="Original brand color value"
+          aria-hidden
+        />
+      )}
+      <div className="text-lg font-bold leading-none">{cell.step}</div>
+      <div className="whitespace-nowrap font-mono text-xs font-semibold">{cell.hex}</div>
+      <div className="whitespace-nowrap font-mono text-xs font-bold">{cell.ratio.toFixed(2)}:1</div>
+      <div className={`whitespace-nowrap font-mono text-xs font-bold ${LEVEL_COLOR[cell.level]}`}>
+        {LEVEL_LABEL[cell.level]}
+      </div>
+    </div>
+  );
+}
+
+function ColorRow({
+  color,
+  background,
+  steps,
+  isFirst,
+}: {
+  color: BrandColor;
+  background: string;
+  steps: number[];
+  isFirst: boolean;
+}) {
+  const cells = useMemo<StepCell[]>(() => {
+    const ramp = generateRampAtSteps(color.hex, steps);
+    const originStep = Math.round(labLightness(color.hex));
+    return steps.map((step, i) => {
+      const ratio = contrastRatio(ramp[i], background);
+      return { step, hex: ramp[i], ratio, level: wcagLevelForText(ratio), isOrigin: step === originStep };
+    });
+  }, [color.hex, background, steps]);
+
+  return (
+    <div className={`flex ${isFirst ? '' : 'border-t border-border'}`}>
+      <div className="sticky left-0 z-10 flex w-32 flex-shrink-0 flex-col justify-center bg-surface px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span
+            className="h-3 w-3 flex-shrink-0 rounded-full border border-border-strong"
+            style={{ backgroundColor: color.hex }}
+            aria-hidden
+          />
+          <span className="truncate text-xs font-semibold text-ink">{color.name}</span>
+        </div>
+        <div className="mt-1 font-mono text-2xs text-ink-muted">Base — {color.hex}</div>
+      </div>
+      <div className="flex">
+        {cells.map((cell) => (
+          <Cell key={cell.step} cell={cell} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Generates a tint/shade ramp per palette color (see lib/color/ramp.ts) at
+ * the lightness steps derived from the core brand colors + Lightness
+ * Planner candidates (lib/color/lightnessPlanner.ts), and shows WCAG
+ * contrast + pass/fail level for every step against the project background
+ * - the "Phase 2: WCAG AA/AAA pass/fail table" item from the README
+ * roadmap, expanded into a full tonal scale per color rather than just the
+ * base value.
+ */
+export function LightnessContrastSteps({ colors, background, steps }: Props) {
+  if (colors.length === 0) {
+    return (
+      <div className="flex h-32 items-center justify-center rounded border border-dashed border-border text-sm text-ink-faint">
+        Add at least one color to see its tint/shade ramp.
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-md border border-border">
+      {colors.map((color, i) => (
+        <ColorRow key={color.id} color={color} background={background} steps={steps} isFirst={i === 0} />
+      ))}
+    </div>
+  );
+}
