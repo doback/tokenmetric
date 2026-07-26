@@ -88,8 +88,14 @@ function ColorRow({
     const ramp = generateRampAtSteps(color.hex, steps);
     const originStep = Math.round(labLightness(color.hex));
     return steps.map((step, i) => {
-      const ratio = contrastRatio(ramp[i], background);
-      return { step, hex: ramp[i], ratio, level: wcagLevelForText(ratio), isOrigin: step === originStep };
+      const isOrigin = step === originStep;
+      // The origin step is the core brand color itself - use its exact hex
+      // rather than the ramp's regenerated approximation (rounding the step
+      // to a whole L* and reconstructing via LCh->RGB doesn't reproduce the
+      // original hex bit-for-bit).
+      const hex = isOrigin ? color.hex : ramp[i];
+      const ratio = contrastRatio(hex, background);
+      return { step, hex, ratio, level: wcagLevelForText(ratio), isOrigin };
     });
   }, [color.hex, background, steps]);
 
