@@ -47,7 +47,7 @@ function Cell({ cell }: { cell: StepCell }) {
   const textColor = isLight(cell.hex) ? '#1a1a1a' : '#f9f9f8';
   return (
     <div
-      className="relative flex w-28 flex-shrink-0 flex-col gap-0.5 px-3 py-2.5"
+      className="relative flex w-[71px] flex-shrink-0 flex-col gap-0.5 px-2.5 py-2"
       style={{
         backgroundColor: cell.hex,
         color: textColor,

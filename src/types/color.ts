@@ -22,11 +22,20 @@ export interface BrandColor {
 export interface Project {
   id: string;
   name: string;
-  /** Reference color that contrast ratios are measured against. */
+  /** Light mode reference color that contrast ratios are measured against. */
   background: string;
+  /** Dark mode reference color - optional until the user adds one. */
+  darkBackground?: string;
+  /** Which of the two backgrounds above currently drives contrast calculations app-wide. */
+  backgroundMode: 'light' | 'dark';
   colors: BrandColor[];
   analysisSpace: AnalysisSpace;
   contrastFormula: 'wcag2'; // 'apca' arrives in phase 2
+}
+
+/** The background hex that should actually drive contrast math right now, per `project.backgroundMode`. */
+export function activeBackground(project: Project): string {
+  return project.backgroundMode === 'dark' && project.darkBackground ? project.darkBackground : project.background;
 }
 
 /**

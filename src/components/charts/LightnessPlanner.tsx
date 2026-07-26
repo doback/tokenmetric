@@ -4,10 +4,11 @@ import { LabeledSwitch } from '@/components/LabeledSwitch';
 import { contrastRatio } from '@/lib/color/contrast';
 import {
   contrastForLightness,
-  evenlySpacedLightness,
   findLargestGap,
   grayHexAtLightness,
   labLightness,
+  optimizeByContrast,
+  optimizeByLightness,
   type PlannerEntry,
 } from '@/lib/color/lightnessPlanner';
 
@@ -320,7 +321,7 @@ function CandidateEditor({
 export function LightnessPlanner({ colors, background, candidates, onCandidatesChange }: Props) {
   const [draftLightness, setDraftLightness] = useState('');
   const [showWcag, setShowWcag] = useState(true);
-  const [showTable, setShowTable] = useState(false);
+  const [showTable, setShowTable] = useState(true);
   const [sortedByLightness, setSortedByLightness] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number; containerWidth: number } | null>(null);
@@ -433,13 +434,21 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
     onCandidatesChange(candidates.filter((c) => c.id !== id));
   }
 
-  function optimise() {
-    if (realEntriesWithContrast.length < 2) return;
-    const values = realEntriesWithContrast.map((e) => e.lightness);
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const steps = evenlySpacedLightness(min, max, 12).slice(1, -1); // interior only, endpoints already covered by real colors
-    onCandidatesChange(steps.map((l, i) => ({ id: `opt_${Date.now()}_${i}`, lightness: l })));
+  // Both optimisers fully replace the candidate list (rather than merging
+  // into it), so clicking one always supersedes whatever the other produced.
+  function optimiseByLightness() {
+    if (realEntriesWithContrast.length === 0) return;
+    const steps = optimizeByLightness(realEntriesWithContrast.map((e) => e.lightness));
+    onCandidatesChange(steps.map((l, i) => ({ id: `opt_l_${Date.now()}_${i}`, lightness: l })));
+  }
+
+  function optimiseByContrastRatio() {
+    if (realEntriesWithContrast.length === 0) return;
+    const steps = optimizeByContrast(
+      realEntriesWithContrast.map((e) => e.contrast),
+      background
+    );
+    onCandidatesChange(steps.map((l, i) => ({ id: `opt_c_${Date.now()}_${i}`, lightness: l })));
   }
 
   if (colors.length === 0) {
@@ -479,10 +488,17 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
         <div className="h-4 w-px bg-border" />
 
         <button
-          onClick={optimise}
+          onClick={optimiseByLightness}
           className="rounded border border-accent-dim px-2 py-1 text-2xs font-medium text-accent transition hover:bg-accent-dim/30"
         >
-          Optimise
+          Optimise by lightness
+        </button>
+
+        <button
+          onClick={optimiseByContrastRatio}
+          className="rounded border border-accent-dim px-2 py-1 text-2xs font-medium text-accent transition hover:bg-accent-dim/30"
+        >
+          Optimise by contrast ratio
         </button>
 
         <div className="h-4 w-px bg-border" />
@@ -561,6 +577,26 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
           />
         </div>
 
+        <div className="rounded-md border border-border bg-surface-raised px-3 pb-3 pt-3">
+          <h3 className="mb-1 text-2xs font-medium text-ink">Monochromatic preview</h3>
+          <div className="flex overflow-hidden rounded-md border border-border-strong">
+            {[...entries]
+              .sort((a, b) => b.lightness - a.lightness)
+              .map((e) => (
+                <div
+                  key={e.id}
+                  className="h-20 flex-1 px-2 pt-2 text-sm font-semibold tabular"
+                  style={{
+                    backgroundColor: grayHexAtLightness(e.lightness),
+                    color: e.lightness >= 50 ? '#1a1a1a' : '#f9f9f8',
+                  }}
+                >
+                  {Math.round(e.lightness)}
+                </div>
+              ))}
+          </div>
+        </div>
+
         {editingCandidateId && editorAnchor ? (
           <div
             className="absolute z-20"
@@ -631,7 +667,7 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
                       {e.isCandidate ? (
                         <span className="font-medium text-warn">Candidate</span>
                       ) : (
-                        <span className="text-ink-muted">Existing</span>
+                        <span className="text-ink-muted">Core</span>
                       )}
                     </td>
                     <td className="px-3 py-2 text-right">

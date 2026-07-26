@@ -1,5 +1,5 @@
 import { converter } from 'culori';
-import type { AnalysisSpace, BrandColor, ColorReadout, Project } from '@/types/color';
+import { activeBackground, type AnalysisSpace, type BrandColor, type ColorReadout, type Project } from '@/types/color';
 import { contrastRatio } from './contrast';
 import { hexToCam02Ucs } from './ciecam02';
 
@@ -85,7 +85,7 @@ export function buildReadout(color: BrandColor, project: Project): ColorReadout 
   return {
     color,
     lightness,
-    contrast: contrastRatio(color.hex, project.background),
+    contrast: contrastRatio(color.hex, activeBackground(project)),
     coords3d,
     axisLabels,
   };

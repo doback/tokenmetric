@@ -12,6 +12,7 @@ export const sampleProject: Project = {
   id: 'sample',
   name: 'Sample brand palette',
   background: '#FFFFFF',
+  backgroundMode: 'light',
   analysisSpace: 'cam02ucs',
   contrastFormula: 'wcag2',
   colors: [

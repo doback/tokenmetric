@@ -14,6 +14,8 @@ interface ProjectStore {
   moveColor: (id: string, toId: string) => void;
 
   setBackground: (rawInput: string) => { ok: true } | { ok: false; error: string };
+  setDarkBackground: (rawInput: string) => { ok: true } | { ok: false; error: string };
+  setBackgroundMode: (mode: 'light' | 'dark') => void;
   setAnalysisSpace: (space: AnalysisSpace) => void;
   setProjectName: (name: string) => void;
 
@@ -99,6 +101,21 @@ export const useProjectStore = create<ProjectStore>()(
         if (!hex) return { ok: false, error: `Couldn't parse "${rawInput}" as a color.` };
         set((state) => ({ project: { ...state.project, background: hex } }));
         return { ok: true };
+      },
+
+      setDarkBackground: (rawInput) => {
+        const hex = normalizeToHex(rawInput);
+        if (!hex) return { ok: false, error: `Couldn't parse "${rawInput}" as a color.` };
+        set((state) => ({ project: { ...state.project, darkBackground: hex } }));
+        return { ok: true };
+      },
+
+      setBackgroundMode: (mode) => {
+        set((state) => {
+          // Can't be in dark mode without a dark background to use.
+          if (mode === 'dark' && !state.project.darkBackground) return state;
+          return { project: { ...state.project, backgroundMode: mode } };
+        });
       },
 
       setAnalysisSpace: (space) => {

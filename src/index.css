@@ -61,6 +61,7 @@
   body {
     @apply bg-canvas text-ink;
     font-feature-settings: 'tnum' 1; /* tabular numerals for readouts */
+    min-width: 1024px; /* desktop-only app - no mobile/responsive layout */
   }
 
   ::selection {

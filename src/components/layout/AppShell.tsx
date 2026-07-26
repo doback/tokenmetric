@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
+import { activeBackground } from '@/types/color';
 import { buildReadout } from '@/lib/color/analysisSpace';
 import { derivedPaletteSteps } from '@/lib/color/lightnessPlanner';
 import { PaletteBanner } from '@/components/PaletteBanner';
@@ -13,6 +14,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export function AppShell() {
   const project = useProjectStore((s) => s.project);
+  // Whichever of light/dark mode is currently selected - the single value
+  // that actually drives contrast math everywhere below (lib/types/color.ts).
+  const background = activeBackground(project);
   // Deliberately kept in `project.colors`' own order (not lightness-sorted)
   // so the sidebar palette reflects the user's own drag-to-reorder order.
   const readouts = useMemo(
@@ -56,8 +60,8 @@ export function AppShell() {
         </p>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 p-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col lg:h-full">
+      <div className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] gap-6 p-6">
+        <aside className="flex h-full min-h-0 flex-col">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
             <PaletteBanner readouts={readouts} />
 
@@ -68,7 +72,7 @@ export function AppShell() {
           </div>
         </aside>
 
-        <main className="flex min-h-0 min-w-0 flex-col lg:h-full">
+        <main className="flex h-full min-h-0 min-w-0 flex-col">
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border bg-surface p-4">
             <DevNumberBadge n={3} />
             <Tabs defaultValue="planner" className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -105,14 +109,14 @@ export function AppShell() {
                 </div>
                 <LightnessPlanner
                   colors={project.colors}
-                  background={project.background}
+                  background={background}
                   candidates={candidates}
                   onCandidatesChange={setCandidates}
                 />
               </TabsContent>
 
               <TabsContent value="palette" className="mt-4 flex min-h-0 min-w-0 flex-col overflow-y-auto">
-                <LightnessContrastSteps colors={project.colors} background={project.background} steps={paletteSteps} />
+                <LightnessContrastSteps colors={project.colors} background={background} steps={paletteSteps} />
               </TabsContent>
 
               <TabsContent value="3d" className="mt-4 flex min-h-0 flex-col overflow-y-auto">

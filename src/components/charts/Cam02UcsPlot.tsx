@@ -16,6 +16,10 @@ interface Props {
 
 const PLOT_FONT = { family: 'IBM Plex Mono, monospace', size: 11, color: '#9aa1ac' };
 
+function minMax(values: number[]): [number, number] {
+  return [Math.min(...values), Math.max(...values)];
+}
+
 /**
  * 3D scatter of every color's generated tint/shade ramp (see
  * lib/color/ramp.ts, same steps as the Palette table below it) in the
@@ -28,11 +32,20 @@ const PLOT_FONT = { family: 'IBM Plex Mono, monospace', size: 11, color: '#9aa1a
  */
 export function Cam02UcsPlot({ colors, analysisSpace, steps }: Props) {
   const [showGamut, setShowGamut] = useState(false);
+  // Plotly's `uirevision` doesn't reliably carry a gl3d scene's camera
+  // across a `Plotly.react` call on its own (unlike 2D zoom/pan) - each
+  // re-render otherwise snaps the camera back to its default. Tracking the
+  // user's last camera via `plotly_relayout` and feeding it back in as an
+  // explicit `scene.camera` makes it survive re-renders (toggling the
+  // gamut mesh, adding a color, etc.).
+  const [camera, setCamera] = useState<Record<string, unknown> | undefined>(undefined);
 
-  const gamutMesh = useMemo(
-    () => (showGamut ? sampleSrgbGamutSurface(analysisSpace) : null),
-    [showGamut, analysisSpace]
-  );
+  // Computed unconditionally (not just when the toggle is on) so its x/y
+  // extent can fix the plot's axis ranges below - otherwise Plotly
+  // autoranges to whatever's currently plotted, and toggling the mesh on
+  // (much wider than a typical palette) snaps the axes to a new scale,
+  // making the color trajectories visibly jump.
+  const gamutMesh = useMemo(() => sampleSrgbGamutSurface(analysisSpace), [analysisSpace]);
 
   const { data, layout } = useMemo(() => {
     const colorTraces: Partial<Data>[] = colors.map((color) => {
@@ -53,7 +66,7 @@ export function Cam02UcsPlot({ colors, analysisSpace, steps }: Props) {
       };
     });
 
-    const gamutTrace: Partial<Data>[] = gamutMesh
+    const gamutTrace: Partial<Data>[] = showGamut
       ? [
           {
             type: 'mesh3d',
@@ -91,17 +104,25 @@ export function Cam02UcsPlot({ colors, analysisSpace, steps }: Props) {
       paper_bgcolor: 'transparent',
       font: PLOT_FONT,
       margin: { l: 0, r: 0, t: 8, b: 0 },
+      // Constant across re-renders (toggling the gamut mesh, adding a
+      // color, etc.) so Plotly keeps the user's current camera
+      // orientation/zoom instead of resetting it to the layout default.
+      uirevision: 'cam02-ucs-plot',
       scene: {
-        xaxis: { ...axisStyle, title: { text: axisLabels.x, font: PLOT_FONT } },
-        yaxis: { ...axisStyle, title: { text: axisLabels.y, font: PLOT_FONT } },
+        // x/y fixed to the sRGB gamut's own peak extent (rather than
+        // autoranging to whatever's plotted) so the scene is identical
+        // whether or not the gamut mesh trace is actually shown.
+        xaxis: { ...axisStyle, title: { text: axisLabels.x, font: PLOT_FONT }, range: minMax(gamutMesh.x) },
+        yaxis: { ...axisStyle, title: { text: axisLabels.y, font: PLOT_FONT }, range: minMax(gamutMesh.y) },
         zaxis: { ...axisStyle, title: { text: axisLabels.z, font: PLOT_FONT }, range: [0, 100] },
         aspectmode: 'cube',
         domain: { x: [0, 1], y: [0.28, 1] },
+        camera,
       },
     };
 
     return { data: traces, layout };
-  }, [colors, analysisSpace, steps, gamutMesh]);
+  }, [colors, analysisSpace, steps, gamutMesh, showGamut, camera]);
 
   if (colors.length === 0) {
     return <EmptyState message="Add at least one color to see the 3D plot." />;
@@ -116,6 +137,10 @@ export function Cam02UcsPlot({ colors, analysisSpace, steps }: Props) {
           layout={layout}
           config={{ displayModeBar: true, modeBarButtonsToRemove: ['toImage'], responsive: true }}
           style={{ width: '100%', height: '100%' }}
+          onRelayout={(figure: Record<string, unknown>) => {
+            const nextCamera = figure['scene.camera'];
+            if (nextCamera) setCamera(nextCamera as Record<string, unknown>);
+          }}
         />
       </div>
     </div>
