@@ -17,6 +17,7 @@ export const sampleProject: Project = {
   contrastFormula: 'wcag2',
   candidates: [],
   sortedByLightness: false,
+  colorBlindnessMode: 'none',
   colors: [
     { id: 'c1', name: 'White', hex: '#FFFFFF', inputFormat: 'hex', rawInput: '#FFFFFF' },
     { id: 'c2', name: 'Yellow', hex: '#DDBC12', inputFormat: 'hex', rawInput: '#DDBC12' },

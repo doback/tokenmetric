@@ -517,7 +517,7 @@ export function LightnessPlanner({
           onClick={optimiseByContrastRatio}
           className="rounded border border-warn px-2 py-1 text-2xs font-medium text-warn transition hover:bg-warn/10"
         >
-          Optimise by contrast ratio (do not recommend)
+          Optimise by contrast ratio (not recommended)
         </button>
 
         <div className="basis-full" />

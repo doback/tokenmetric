@@ -3,8 +3,11 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { activeBackground, type PlannerCandidate } from '@/types/color';
 import { buildReadout } from '@/lib/color/analysisSpace';
 import { derivedPaletteSteps } from '@/lib/color/lightnessPlanner';
+import { colorBlindnessFilterStyle } from '@/lib/colorBlindness';
 import { PaletteBanner } from '@/components/PaletteBanner';
 import { BackgroundSelector } from '@/components/BackgroundSelector';
+import { AccessibilityMenu } from '@/components/AccessibilityMenu';
+import { ColorBlindnessFilters } from '@/components/ColorBlindnessFilters';
 import { AnalysisSpaceSelector, SPACE_LABELS } from '@/components/AnalysisSpaceSelector';
 import { LightnessContrastSteps } from '@/components/charts/LightnessContrastSteps';
 import { LightnessPlanner } from '@/components/charts/LightnessPlanner';
@@ -61,14 +64,22 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
-      <header className="flex-shrink-0 border-b border-border px-6 py-4">
-        <h1 className="text-sm font-semibold tracking-wide text-ink">Brand Color Lab</h1>
-        <p className="text-2xs text-ink-faint">
-          Lightness / contrast analysis + {SPACE_LABELS[project.analysisSpace]} 3D plot
-        </p>
+      <ColorBlindnessFilters />
+
+      <header className="flex flex-shrink-0 items-center justify-between border-b border-border px-6 py-4">
+        <div>
+          <h1 className="text-sm font-semibold tracking-wide text-ink">Sorti</h1>
+          <p className="text-2xs text-ink-faint">
+            Lightness / contrast analysis + {SPACE_LABELS[project.analysisSpace]} 3D plot
+          </p>
+        </div>
+        <AccessibilityMenu />
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] gap-6 p-6">
+      <div
+        className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] gap-6 p-6"
+        style={{ filter: colorBlindnessFilterStyle(project.colorBlindnessMode) }}
+      >
         <aside className="flex h-full min-h-0 flex-col">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
             <PaletteBanner readouts={readouts} />

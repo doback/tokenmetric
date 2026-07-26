@@ -122,7 +122,7 @@ export function PaletteBanner({ readouts }: Props) {
       <div className="flex-shrink-0 p-4">
         <h1 className="text-sm font-semibold text-ink">Add your core brand colors</h1>
         <p className="mt-1 text-2xs text-ink-faint">
-          These are your core brand colors, add them here and they will populate below
+          Lightness is calculated automatically from the color you enter.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">

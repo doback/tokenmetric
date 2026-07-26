@@ -8,6 +8,9 @@ export type AnalysisSpace = 'cam02ucs' | 'oklab' | 'lab' | 'lch' | 'hsl';
 
 export type InputFormat = 'hex' | 'rgb' | 'hsl';
 
+/** Simulated vision deficiency applied as a display-only filter over the whole app (lib/colorBlindness.ts). */
+export type ColorBlindnessMode = 'none' | 'red-green' | 'blue-yellow' | 'complete';
+
 export interface BrandColor {
   id: string;
   name: string;
@@ -39,6 +42,8 @@ export interface Project {
   candidates: PlannerCandidate[];
   /** Whether the Lightness Planner's "Sort by lightness" view is active (vs. insertion order). */
   sortedByLightness: boolean;
+  /** Color-vision-deficiency simulation applied over the whole app (Accessibility menu), 'none' by default. */
+  colorBlindnessMode: ColorBlindnessMode;
   analysisSpace: AnalysisSpace;
   contrastFormula: 'wcag2'; // 'apca' arrives in phase 2
 }

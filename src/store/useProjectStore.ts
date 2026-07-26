@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AnalysisSpace, BrandColor, PlannerCandidate, Project } from '@/types/color';
+import type { AnalysisSpace, BrandColor, ColorBlindnessMode, PlannerCandidate, Project } from '@/types/color';
 import { sampleProject } from '@/data/sampleProject';
 import { detectInputFormat, makeColorId, normalizeToHex } from '@/lib/color/parse';
 
@@ -20,6 +20,7 @@ interface ProjectStore {
   setProjectName: (name: string) => void;
   setCandidates: (next: PlannerCandidate[]) => void;
   setSortedByLightness: (value: boolean) => void;
+  setColorBlindnessMode: (mode: ColorBlindnessMode) => void;
 
   resetToSample: () => void;
 }
@@ -134,6 +135,10 @@ export const useProjectStore = create<ProjectStore>()(
 
       setSortedByLightness: (value) => {
         set((state) => ({ project: { ...state.project, sortedByLightness: value } }));
+      },
+
+      setColorBlindnessMode: (mode) => {
+        set((state) => ({ project: { ...state.project, colorBlindnessMode: mode } }));
       },
 
       resetToSample: () => set({ project: sampleProject }),

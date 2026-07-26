@@ -1,4 +1,4 @@
-# Brand Color Lab
+# Sorti
 
 A tool for design-system teams to add brand colors (hex/RGB/HSL) and analyze
 them on a lightness/contrast chart plus a 3D CAM02-UCS (or OKLab/Lab/LCh/HSL)
