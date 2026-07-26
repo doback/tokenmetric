@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useProjectStore } from '@/store/useProjectStore';
-import { activeBackground } from '@/types/color';
+import { activeBackground, type PlannerCandidate } from '@/types/color';
 import { buildReadout } from '@/lib/color/analysisSpace';
 import { derivedPaletteSteps } from '@/lib/color/lightnessPlanner';
 import { PaletteBanner } from '@/components/PaletteBanner';
 import { BackgroundSelector } from '@/components/BackgroundSelector';
 import { AnalysisSpaceSelector, SPACE_LABELS } from '@/components/AnalysisSpaceSelector';
 import { LightnessContrastSteps } from '@/components/charts/LightnessContrastSteps';
-import { LightnessPlanner, type PlannerCandidate } from '@/components/charts/LightnessPlanner';
+import { LightnessPlanner } from '@/components/charts/LightnessPlanner';
 import { Cam02UcsPlot } from '@/components/charts/Cam02UcsPlot';
 import { DevNumberBadge } from '@/components/DevNumberBadge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export function AppShell() {
   const project = useProjectStore((s) => s.project);
+  const setCandidatesInStore = useProjectStore((s) => s.setCandidates);
   // Whichever of light/dark mode is currently selected - the single value
   // that actually drives contrast math everywhere below (lib/types/color.ts).
   const background = activeBackground(project);
@@ -24,28 +25,35 @@ export function AppShell() {
     [project]
   );
 
-  // Lifted out of LightnessPlanner so the Palette table below can derive
-  // its ramp steps from the same what-if candidates. `history` holds prior
-  // candidate lists (add/remove/optimise/clear all push onto it) so Undo
-  // can step backward - it only ever touches this local candidates list,
-  // never `project.colors`, so undo can't remove a real brand color.
-  const [candidateState, setCandidateState] = useState<{
-    current: PlannerCandidate[];
-    history: PlannerCandidate[][];
-  }>({ current: [], history: [] });
+  // The candidates themselves live in the persisted store (project.candidates)
+  // so they survive a refresh. `history`/`future` stay local/ephemeral -
+  // they're just the Undo/Redo stacks (add/remove/optimise/clear all push
+  // onto history and clear future), and only ever touch this candidates
+  // list, never `project.colors`, so undo/redo can't touch a real brand color.
+  const candidates = project.candidates;
+  const [history, setHistory] = useState<PlannerCandidate[][]>([]);
+  const [future, setFuture] = useState<PlannerCandidate[][]>([]);
 
   function setCandidates(next: PlannerCandidate[]) {
-    setCandidateState((s) => ({ current: next, history: [...s.history, s.current] }));
+    setHistory((h) => [...h, candidates]);
+    setFuture([]);
+    setCandidatesInStore(next);
   }
 
   function undoCandidates() {
-    setCandidateState((s) => {
-      if (s.history.length === 0) return s;
-      return { current: s.history[s.history.length - 1], history: s.history.slice(0, -1) };
-    });
+    if (history.length === 0) return;
+    setFuture((f) => [...f, candidates]);
+    setCandidatesInStore(history[history.length - 1]);
+    setHistory(history.slice(0, -1));
   }
 
-  const candidates = candidateState.current;
+  function redoCandidates() {
+    if (future.length === 0) return;
+    setHistory((h) => [...h, candidates]);
+    setCandidatesInStore(future[future.length - 1]);
+    setFuture(future.slice(0, -1));
+  }
+
   const paletteSteps = useMemo(
     () => derivedPaletteSteps(project.colors.map((c) => c.hex), candidates.map((c) => c.lightness)),
     [project.colors, candidates]
@@ -89,29 +97,15 @@ export function AppShell() {
               </TabsList>
 
               <TabsContent value="planner" className="mt-4 flex min-h-0 flex-col overflow-y-auto">
-                <div className="mb-2 flex items-center justify-end gap-2">
-                  <button
-                    onClick={undoCandidates}
-                    disabled={candidateState.history.length === 0}
-                    title="Undo the last added/removed lightness - never removes a core brand color"
-                    className="rounded border border-border-strong px-2 py-1 text-2xs font-medium text-ink transition hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    Undo
-                  </button>
-                  {candidates.length > 0 && (
-                    <button
-                      onClick={() => setCandidates([])}
-                      className="text-2xs text-ink-faint transition hover:text-warn"
-                    >
-                      Clear candidates
-                    </button>
-                  )}
-                </div>
                 <LightnessPlanner
                   colors={project.colors}
                   background={background}
                   candidates={candidates}
                   onCandidatesChange={setCandidates}
+                  canUndo={history.length > 0}
+                  onUndo={undoCandidates}
+                  canRedo={future.length > 0}
+                  onRedo={redoCandidates}
                 />
               </TabsContent>
 

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import type { BrandColor } from '@/types/color';
+import type { BrandColor, PlannerCandidate } from '@/types/color';
+import { useProjectStore } from '@/store/useProjectStore';
 import { LabeledSwitch } from '@/components/LabeledSwitch';
 import { contrastRatio } from '@/lib/color/contrast';
 import {
@@ -12,17 +13,17 @@ import {
   type PlannerEntry,
 } from '@/lib/color/lightnessPlanner';
 
-export interface PlannerCandidate {
-  id: string;
-  lightness: number;
-}
-
 interface Props {
   colors: BrandColor[];
   background: string;
-  /** Lifted to the parent so the Palette table (LightnessContrastSteps) can derive its steps from the same candidates, and so Undo/Clear can sit next to the section heading. */
+  /** Lifted to the parent so the Palette table (LightnessContrastSteps) can derive its steps from the same candidates. */
   candidates: PlannerCandidate[];
   onCandidatesChange: (next: PlannerCandidate[]) => void;
+  /** Undo/redo history is ephemeral (not persisted) and lives in the parent alongside `candidates`. */
+  canUndo: boolean;
+  onUndo: () => void;
+  canRedo: boolean;
+  onRedo: () => void;
 }
 
 const WCAG_THRESHOLDS = [
@@ -315,14 +316,27 @@ function CandidateEditor({
  * can add to preview gaps before committing to a real brand color. Always
  * uses CIE Lab L* (see lib/color/lightnessPlanner.ts) rather than the
  * app-wide analysis space, since it's specifically a WCAG/token-planning
- * tool. Candidates live in the parent (never written to the project store)
- * so the Palette table can derive its ramp steps from the same list.
+ * tool. Candidates are lifted to the parent (rather than owned here) so the
+ * Palette table can derive its ramp steps from the same list; both they and
+ * this list live in the persisted project store so they survive a refresh.
  */
-export function LightnessPlanner({ colors, background, candidates, onCandidatesChange }: Props) {
+export function LightnessPlanner({
+  colors,
+  background,
+  candidates,
+  onCandidatesChange,
+  canUndo,
+  onUndo,
+  canRedo,
+  onRedo,
+}: Props) {
   const [draftLightness, setDraftLightness] = useState('');
   const [showWcag, setShowWcag] = useState(true);
   const [showTable, setShowTable] = useState(true);
-  const [sortedByLightness, setSortedByLightness] = useState(false);
+  // Persisted (rather than local state) so it survives a refresh, same as
+  // the candidates below.
+  const sortedByLightness = useProjectStore((s) => s.project.sortedByLightness);
+  const setSortedByLightness = useProjectStore((s) => s.setSortedByLightness);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number; containerWidth: number } | null>(null);
   const chartsContainerRef = useRef<HTMLDivElement>(null);
@@ -434,12 +448,16 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
     onCandidatesChange(candidates.filter((c) => c.id !== id));
   }
 
-  // Both optimisers fully replace the candidate list (rather than merging
-  // into it), so clicking one always supersedes whatever the other produced.
+  // Both optimisers replace only the candidates the *other* optimiser (or a
+  // prior run of this one) produced - tagged by the `opt_` id prefix - so
+  // clicking one always supersedes whatever the other produced, but any
+  // candidate the user added by hand (`cand_` prefix) is left alone even if
+  // it was added after the optimiser ran.
   function optimiseByLightness() {
     if (realEntriesWithContrast.length === 0) return;
     const steps = optimizeByLightness(realEntriesWithContrast.map((e) => e.lightness));
-    onCandidatesChange(steps.map((l, i) => ({ id: `opt_l_${Date.now()}_${i}`, lightness: l })));
+    const manual = candidates.filter((c) => !c.id.startsWith('opt_'));
+    onCandidatesChange([...manual, ...steps.map((l, i) => ({ id: `opt_l_${Date.now()}_${i}`, lightness: l }))]);
   }
 
   function optimiseByContrastRatio() {
@@ -448,7 +466,8 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
       realEntriesWithContrast.map((e) => e.contrast),
       background
     );
-    onCandidatesChange(steps.map((l, i) => ({ id: `opt_c_${Date.now()}_${i}`, lightness: l })));
+    const manual = candidates.filter((c) => !c.id.startsWith('opt_'));
+    onCandidatesChange([...manual, ...steps.map((l, i) => ({ id: `opt_c_${Date.now()}_${i}`, lightness: l }))]);
   }
 
   if (colors.length === 0) {
@@ -496,24 +515,51 @@ export function LightnessPlanner({ colors, background, candidates, onCandidatesC
 
         <button
           onClick={optimiseByContrastRatio}
-          className="rounded border border-accent-dim px-2 py-1 text-2xs font-medium text-accent transition hover:bg-accent-dim/30"
+          className="rounded border border-warn px-2 py-1 text-2xs font-medium text-warn transition hover:bg-warn/10"
         >
-          Optimise by contrast ratio
+          Optimise by contrast ratio (do not recommend)
         </button>
 
-        <div className="h-4 w-px bg-border" />
+        <div className="basis-full" />
 
         <button
           onClick={() => setSortedByLightness(true)}
           className="rounded border border-border-strong px-2 py-1 text-2xs font-medium text-ink transition hover:border-accent hover:text-accent"
         >
-          Sort by lightness
+          Sort
         </button>
 
         <div className="h-4 w-px bg-border" />
 
         <LabeledSwitch id="show-wcag" checked={showWcag} onCheckedChange={setShowWcag} label="WCAG thresholds" />
         <LabeledSwitch id="show-table" checked={showTable} onCheckedChange={setShowTable} label="Table view" />
+
+        <div className="ml-auto flex items-center gap-2">
+          {candidates.length > 0 && (
+            <button
+              onClick={() => onCandidatesChange([])}
+              className="text-2xs text-ink-faint transition hover:text-warn"
+            >
+              Clear candidates
+            </button>
+          )}
+          <button
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="Redo the last undone lightness change"
+            className="rounded border border-border-strong px-2 py-1 text-2xs font-medium text-ink transition hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-40"
+          >
+            Redo
+          </button>
+          <button
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="Undo the last added/removed lightness - never removes a core brand color"
+            className="rounded border border-border-strong px-2 py-1 text-2xs font-medium text-ink transition hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-40"
+          >
+            Undo
+          </button>
+        </div>
       </div>
 
       {gap && (

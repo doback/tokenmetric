@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AnalysisSpace, BrandColor, Project } from '@/types/color';
+import type { AnalysisSpace, BrandColor, PlannerCandidate, Project } from '@/types/color';
 import { sampleProject } from '@/data/sampleProject';
 import { detectInputFormat, makeColorId, normalizeToHex } from '@/lib/color/parse';
 
@@ -18,6 +18,8 @@ interface ProjectStore {
   setBackgroundMode: (mode: 'light' | 'dark') => void;
   setAnalysisSpace: (space: AnalysisSpace) => void;
   setProjectName: (name: string) => void;
+  setCandidates: (next: PlannerCandidate[]) => void;
+  setSortedByLightness: (value: boolean) => void;
 
   resetToSample: () => void;
 }
@@ -126,8 +128,32 @@ export const useProjectStore = create<ProjectStore>()(
         set((state) => ({ project: { ...state.project, name } }));
       },
 
+      setCandidates: (next) => {
+        set((state) => ({ project: { ...state.project, candidates: next } }));
+      },
+
+      setSortedByLightness: (value) => {
+        set((state) => ({ project: { ...state.project, sortedByLightness: value } }));
+      },
+
       resetToSample: () => set({ project: sampleProject }),
     }),
-    { name: 'brand-color-lab/project' }
+    {
+      name: 'brand-color-lab/project',
+      // Default `persist` merge only shallow-merges top-level store keys, so
+      // a `project` blob saved before a schema change (missing e.g.
+      // `candidates` or `backgroundMode`) would otherwise silently replace
+      // the whole `project` default rather than filling in just the new
+      // fields - backfill from the fresh default instead of trusting the
+      // persisted shape completely.
+      merge: (persistedState, currentState) => {
+        const persistedProject = (persistedState as Partial<ProjectStore> | undefined)?.project;
+        return {
+          ...currentState,
+          ...(persistedState as object),
+          project: { ...currentState.project, ...persistedProject },
+        };
+      },
+    }
   )
 );

@@ -19,6 +19,12 @@ export interface BrandColor {
   rawInput: string;
 }
 
+/** A what-if lightness probe from the Lightness Planner - never a real brand color, but persisted so it survives a refresh. */
+export interface PlannerCandidate {
+  id: string;
+  lightness: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -29,6 +35,10 @@ export interface Project {
   /** Which of the two backgrounds above currently drives contrast calculations app-wide. */
   backgroundMode: 'light' | 'dark';
   colors: BrandColor[];
+  /** What-if lightness probes from the Lightness Planner (lib/color/lightnessPlanner.ts's "Optimise" buttons, or manually added). */
+  candidates: PlannerCandidate[];
+  /** Whether the Lightness Planner's "Sort by lightness" view is active (vs. insertion order). */
+  sortedByLightness: boolean;
   analysisSpace: AnalysisSpace;
   contrastFormula: 'wcag2'; // 'apca' arrives in phase 2
 }
