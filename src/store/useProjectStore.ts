@@ -1,8 +1,36 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AnalysisSpace, BrandColor, ColorBlindnessMode, PlannerCandidate, Project } from '@/types/color';
+import type {
+  AnalysisSpace,
+  BrandColor,
+  ColorBlindnessMode,
+  PlannerCandidate,
+  Project,
+  SecondaryAnchor,
+  SecondaryColor,
+} from '@/types/color';
 import { sampleProject } from '@/data/sampleProject';
 import { detectInputFormat, makeColorId, normalizeToHex } from '@/lib/color/parse';
+import { anchorOptions } from '@/lib/color/secondaryColors';
+
+/** Unanchors any secondary color pointing at a now-deleted source, rather than deleting it (see types/color.ts's SecondaryColor doc). */
+function unanchorSecondaryColors(
+  secondaryColors: SecondaryColor[],
+  source: SecondaryAnchor['source'],
+  removedIds: Set<string>
+): SecondaryColor[] {
+  if (removedIds.size === 0) return secondaryColors;
+  return secondaryColors.map((s) =>
+    s.anchor && s.anchor.source === source && removedIds.has(s.anchor.refId) ? { ...s, anchor: null } : s
+  );
+}
+
+interface AddSecondaryColorInput {
+  name?: string;
+  hue: number;
+  chroma: number;
+  anchor: SecondaryAnchor;
+}
 
 interface ProjectStore {
   project: Project;
@@ -12,6 +40,10 @@ interface ProjectStore {
   updateColorValue: (id: string, rawInput: string) => { ok: true } | { ok: false; error: string };
   removeColor: (id: string) => void;
   moveColor: (id: string, toId: string) => void;
+
+  addSecondaryColor: (input: AddSecondaryColorInput) => { ok: true } | { ok: false; error: string };
+  removeSecondaryColor: (id: string) => void;
+  updateSecondaryColor: (id: string, updates: Partial<Pick<SecondaryColor, 'hue' | 'chroma' | 'anchor'>>) => void;
 
   setBackground: (rawInput: string) => { ok: true } | { ok: false; error: string };
   setDarkBackground: (rawInput: string) => { ok: true } | { ok: false; error: string };
@@ -80,7 +112,11 @@ export const useProjectStore = create<ProjectStore>()(
 
       removeColor: (id) => {
         set((state) => ({
-          project: { ...state.project, colors: state.project.colors.filter((c) => c.id !== id) },
+          project: {
+            ...state.project,
+            colors: state.project.colors.filter((c) => c.id !== id),
+            secondaryColors: unanchorSecondaryColors(state.project.secondaryColors, 'color', new Set([id])),
+          },
         }));
       },
 
@@ -130,7 +166,57 @@ export const useProjectStore = create<ProjectStore>()(
       },
 
       setCandidates: (next) => {
-        set((state) => ({ project: { ...state.project, candidates: next } }));
+        set((state) => {
+          const nextIds = new Set(next.map((c) => c.id));
+          const removedIds = new Set(
+            state.project.candidates.filter((c) => !nextIds.has(c.id)).map((c) => c.id)
+          );
+          return {
+            project: {
+              ...state.project,
+              candidates: next,
+              secondaryColors: unanchorSecondaryColors(state.project.secondaryColors, 'candidate', removedIds),
+            },
+          };
+        });
+      },
+
+      addSecondaryColor: (input) => {
+        const options = anchorOptions(get().project);
+        if (options.length === 0) {
+          return { ok: false, error: 'Add a core color (or a planner candidate) first.' };
+        }
+
+        const secondary: SecondaryColor = {
+          id: makeColorId(),
+          name: input.name?.trim() || `Secondary ${get().project.secondaryColors.length + 1}`,
+          hue: input.hue,
+          chroma: input.chroma,
+          anchor: input.anchor,
+        };
+
+        set((state) => ({
+          project: { ...state.project, secondaryColors: [...state.project.secondaryColors, secondary] },
+        }));
+        return { ok: true };
+      },
+
+      removeSecondaryColor: (id) => {
+        set((state) => ({
+          project: {
+            ...state.project,
+            secondaryColors: state.project.secondaryColors.filter((s) => s.id !== id),
+          },
+        }));
+      },
+
+      updateSecondaryColor: (id, updates) => {
+        set((state) => ({
+          project: {
+            ...state.project,
+            secondaryColors: state.project.secondaryColors.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+          },
+        }));
       },
 
       setSortedByLightness: (value) => {
@@ -153,10 +239,19 @@ export const useProjectStore = create<ProjectStore>()(
       // persisted shape completely.
       merge: (persistedState, currentState) => {
         const persistedProject = (persistedState as Partial<ProjectStore> | undefined)?.project;
+        const mergedProject = { ...currentState.project, ...persistedProject };
         return {
           ...currentState,
           ...(persistedState as object),
-          project: { ...currentState.project, ...persistedProject },
+          // secondaryColors used to hang off a "family" (hue/chroma lived
+          // there, not on the color); drop any entries still in that shape
+          // rather than rendering them with a missing hue/name.
+          project: {
+            ...mergedProject,
+            secondaryColors: mergedProject.secondaryColors.filter(
+              (s) => typeof s.hue === 'number' && typeof s.chroma === 'number' && typeof s.name === 'string'
+            ),
+          },
         };
       },
     }

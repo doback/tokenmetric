@@ -34,6 +34,35 @@ const LEVEL_COLOR: Record<WcagLevel, string> = {
   AAA: 'text-accent',
 };
 
+const LEVEL_DOT_COLOR: Record<WcagLevel, string> = {
+  fail: 'bg-warn',
+  'AA-large': 'bg-ink-faint',
+  AA: 'bg-ink',
+  AAA: 'bg-accent',
+};
+
+/** Same WCAG 2 thresholds as `wcagLevelForText` (lib/color/contrast.ts), for the legend below the description copy. */
+const LEVEL_LEGEND: { level: WcagLevel; label: string; threshold: string }[] = [
+  { level: 'fail', label: 'Fail', threshold: '< 3:1' },
+  { level: 'AA-large', label: 'AA large', threshold: '≥ 3:1' },
+  { level: 'AA', label: 'AA', threshold: '≥ 4.5:1' },
+  { level: 'AAA', label: 'AAA', threshold: '≥ 7:1' },
+];
+
+function Legend() {
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      {LEVEL_LEGEND.map(({ level, label, threshold }) => (
+        <div key={level} className="flex items-center gap-1.5">
+          <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${LEVEL_DOT_COLOR[level]}`} aria-hidden />
+          <span className={`font-mono text-2xs font-bold ${LEVEL_COLOR[level]}`}>{label}</span>
+          <span className="font-mono text-2xs text-ink-faint">{threshold}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Relative luminance threshold for picking readable text over a swatch. */
 function isLight(hex: string): boolean {
   const v = hex.replace('#', '');
@@ -140,10 +169,17 @@ export function LightnessContrastSteps({ colors, background, steps }: Props) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      {colors.map((color, i) => (
-        <ColorRow key={color.id} color={color} background={background} steps={steps} isFirst={i === 0} />
-      ))}
+    <div className="flex min-h-0 flex-col gap-3">
+      <p className="text-2xs text-ink-faint">
+        Your palette is generated from your core colours and lightness scale, creating consistent, predictable
+        colours with built-in accessibility. The highlighted swatch indicates the default colour for each palette.
+      </p>
+      <Legend />
+      <div className="overflow-x-auto rounded-md border border-border">
+        {colors.map((color, i) => (
+          <ColorRow key={color.id} color={color} background={background} steps={steps} isFirst={i === 0} />
+        ))}
+      </div>
     </div>
   );
 }

@@ -28,6 +28,27 @@ export interface PlannerCandidate {
   lightness: number;
 }
 
+/** Points a secondary color at the real source of its lightness - a core color's own L*, or a planner candidate's. */
+export interface SecondaryAnchor {
+  source: 'color' | 'candidate';
+  refId: string;
+}
+
+/**
+ * A secondary/accent color: hue + chroma only, no stored lightness. Its L*
+ * is always read live from `anchor`'s current source - `anchor: null` means
+ * the color/candidate it was anchored to was deleted, so it has no
+ * resolvable lightness right now (see lib/color/secondaryColors.ts) but is
+ * kept around (not deleted) so the user's hue/chroma work isn't lost.
+ */
+export interface SecondaryColor {
+  id: string;
+  name: string;
+  hue: number; // 0-360, LCh hue
+  chroma: number;
+  anchor: SecondaryAnchor | null;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -40,6 +61,7 @@ export interface Project {
   colors: BrandColor[];
   /** What-if lightness probes from the Lightness Planner (lib/color/lightnessPlanner.ts's "Optimise" buttons, or manually added). */
   candidates: PlannerCandidate[];
+  secondaryColors: SecondaryColor[];
   /** Whether the Lightness Planner's "Sort by lightness" view is active (vs. insertion order). */
   sortedByLightness: boolean;
   /** Color-vision-deficiency simulation applied over the whole app (Accessibility menu), 'none' by default. */

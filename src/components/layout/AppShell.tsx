@@ -3,12 +3,13 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { activeBackground, type PlannerCandidate } from '@/types/color';
 import { buildReadout } from '@/lib/color/analysisSpace';
 import { derivedPaletteSteps } from '@/lib/color/lightnessPlanner';
+import { secondaryColorsToBrandColors } from '@/lib/color/secondaryColors';
 import { colorBlindnessFilterStyle } from '@/lib/colorBlindness';
 import { PaletteBanner } from '@/components/PaletteBanner';
 import { BackgroundSelector } from '@/components/BackgroundSelector';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
 import { ColorBlindnessFilters } from '@/components/ColorBlindnessFilters';
-import { AnalysisSpaceSelector, SPACE_LABELS } from '@/components/AnalysisSpaceSelector';
+import { AnalysisSpaceSelector } from '@/components/AnalysisSpaceSelector';
 import { LightnessContrastSteps } from '@/components/charts/LightnessContrastSteps';
 import { LightnessPlanner } from '@/components/charts/LightnessPlanner';
 import { Cam02UcsPlot } from '@/components/charts/Cam02UcsPlot';
@@ -21,8 +22,24 @@ export function AppShell() {
   // Whichever of light/dark mode is currently selected - the single value
   // that actually drives contrast math everywhere below (lib/types/color.ts).
   const background = activeBackground(project);
+  // Secondary colors (hue/chroma + a lightness inherited live from a core
+  // color or planner candidate, see lib/color/secondaryColors.ts) are
+  // projected into plain BrandColors here so the Palette / 3D tabs below -
+  // which only ever consume BrandColor[] - pick them up with no changes of
+  // their own. The Lightness Planner is deliberately excluded: a secondary
+  // color's L* always exactly matches its anchor's, so plotting it there
+  // would just be a duplicate point on a step the user can't independently
+  // adjust anyway.
+  const secondaryBrandColors = useMemo(() => secondaryColorsToBrandColors(project), [project]);
+  const allColors = useMemo(
+    () => [...project.colors, ...secondaryBrandColors],
+    [project.colors, secondaryBrandColors]
+  );
+
   // Deliberately kept in `project.colors`' own order (not lightness-sorted)
   // so the sidebar palette reflects the user's own drag-to-reorder order.
+  // Core-only: PaletteBanner renders secondary colors itself, from the store
+  // directly, so they aren't duplicated here.
   const readouts = useMemo(
     () => project.colors.map((color) => buildReadout(color, project)),
     [project]
@@ -70,14 +87,14 @@ export function AppShell() {
         <div>
           <h1 className="text-sm font-semibold tracking-wide text-ink">Sorti</h1>
           <p className="text-2xs text-ink-faint">
-            Lightness / contrast analysis + {SPACE_LABELS[project.analysisSpace]} 3D plot
+            Generate accessible, production-ready design tokens from your brand colours in seconds
           </p>
         </div>
         <AccessibilityMenu />
       </header>
 
       <div
-        className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] gap-6 p-6"
+        className="grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)] gap-6 p-6"
         style={{ filter: colorBlindnessFilterStyle(project.colorBlindnessMode) }}
       >
         <aside className="flex h-full min-h-0 flex-col">
@@ -121,7 +138,7 @@ export function AppShell() {
               </TabsContent>
 
               <TabsContent value="palette" className="mt-4 flex min-h-0 min-w-0 flex-col overflow-y-auto">
-                <LightnessContrastSteps colors={project.colors} background={background} steps={paletteSteps} />
+                <LightnessContrastSteps colors={allColors} background={background} steps={paletteSteps} />
               </TabsContent>
 
               <TabsContent value="3d" className="mt-4 flex min-h-0 flex-col overflow-y-auto">
@@ -129,7 +146,7 @@ export function AppShell() {
                   <AnalysisSpaceSelector compact />
                 </div>
                 <Cam02UcsPlot
-                  colors={project.colors}
+                  colors={allColors}
                   analysisSpace={project.analysisSpace}
                   steps={paletteSteps}
                 />

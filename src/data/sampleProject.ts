@@ -16,6 +16,7 @@ export const sampleProject: Project = {
   analysisSpace: 'cam02ucs',
   contrastFormula: 'wcag2',
   candidates: [],
+  secondaryColors: [],
   sortedByLightness: false,
   colorBlindnessMode: 'none',
   colors: [

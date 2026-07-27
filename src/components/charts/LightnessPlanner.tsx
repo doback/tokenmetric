@@ -223,9 +223,28 @@ function StepChart({
   );
 }
 
-function Tooltip({ entry, prev, background }: { entry: PlannerEntry; prev: PlannerEntry | null; background: string }) {
-  const dL = prev ? entry.lightness - prev.lightness : null;
+/** Signed whole-number delta, e.g. 6 -> "+6", -7 -> "-7", null (no neighbor on that side) -> "—". */
+function formatSeparation(delta: number | null): string {
+  if (delta === null) return '—';
+  return `${delta > 0 ? '+' : ''}${delta.toFixed(0)}`;
+}
+
+function Tooltip({
+  entry,
+  prev,
+  next,
+  background,
+}: {
+  entry: PlannerEntry;
+  prev: PlannerEntry | null;
+  next: PlannerEntry | null;
+  background: string;
+}) {
   const contrastRatioDelta = prev ? entry.contrast / prev.contrast : null;
+  // Gap to each neighbor in the chart's current order (insertion or sorted-by-lightness) - same
+  // "current minus neighbor" convention on both sides so the two numbers read as one continuous step.
+  const toPrev = prev ? entry.lightness - prev.lightness : null;
+  const toNext = next ? entry.lightness - next.lightness : null;
   return (
     <div className="min-w-[168px] rounded-md border border-border bg-surface-raised px-2.5 py-2 text-2xs shadow-lg">
       <div className="font-semibold text-ink">
@@ -234,14 +253,21 @@ function Tooltip({ entry, prev, background }: { entry: PlannerEntry; prev: Plann
       </div>
 
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        <span className="text-ink-muted">Lightness (L*)</span>
+        <span className="text-ink-muted">Lightness</span>
         <span className="tabular font-medium text-ink">
           {entry.lightness.toFixed(0)}
-          {dL !== null && (
-            <span className="ml-1 text-ink-faint">({dL > 0 ? '+' : ''}{dL.toFixed(0)})</span>
-          )}
+          <span className="ml-1 text-ink-faint">({entry.lightness.toFixed(1)})</span>
         </span>
       </div>
+
+      {(prev || next) && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-ink-muted">Separation</span>
+          <span className="tabular font-medium text-ink">
+            {formatSeparation(toPrev)}/{formatSeparation(toNext)}
+          </span>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-3">
         <span className="text-ink-muted">WCAG 2.0 contrast</span>
@@ -432,11 +458,18 @@ export function LightnessPlanner({
   const hoveredIndex = entries.findIndex((e) => e.id === hoveredId);
   const hoveredEntry = hoveredIndex >= 0 ? entries[hoveredIndex] : null;
   const prevEntry = hoveredIndex > 0 ? entries[hoveredIndex - 1] : null;
+  const nextEntry = hoveredIndex >= 0 && hoveredIndex < entries.length - 1 ? entries[hoveredIndex + 1] : null;
+
+  /** Whether an existing candidate already sits at (the rounded) lightness `l` - duplicate stops would just overlap on the chart. */
+  function hasCandidateAt(l: number): boolean {
+    return candidates.some((c) => Math.round(c.lightness) === Math.round(l));
+  }
 
   function addCandidate() {
     const v = parseFloat(draftLightness);
     if (Number.isNaN(v)) return;
     const clamped = Math.min(100, Math.max(0, v));
+    if (hasCandidateAt(clamped)) return;
     onCandidatesChange([
       ...candidates,
       { id: `cand_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, lightness: clamped },
@@ -447,6 +480,10 @@ export function LightnessPlanner({
   function removeCandidate(id: string) {
     onCandidatesChange(candidates.filter((c) => c.id !== id));
   }
+
+  const draftLightnessValue = parseFloat(draftLightness);
+  const isDraftDuplicate =
+    !Number.isNaN(draftLightnessValue) && hasCandidateAt(Math.min(100, Math.max(0, draftLightnessValue)));
 
   // Both optimisers replace only the candidates the *other* optimiser (or a
   // prior run of this one) produced - tagged by the `opt_` id prefix - so
@@ -492,16 +529,21 @@ export function LightnessPlanner({
             max={100}
             value={draftLightness}
             onChange={(e) => setDraftLightness(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && addCandidate()}
+            onKeyDown={(e) => e.key === 'Enter' && !isDraftDuplicate && addCandidate()}
             placeholder="0-100"
-            className="w-16 rounded border border-border bg-surface px-1.5 py-1 text-2xs tabular text-ink focus:border-accent focus:outline-none"
+            title={isDraftDuplicate ? 'A candidate already sits at this lightness.' : undefined}
+            className={`w-16 rounded border bg-surface px-1.5 py-1 text-2xs tabular text-ink focus:outline-none ${
+              isDraftDuplicate ? 'border-warn focus:border-warn' : 'border-border focus:border-accent'
+            }`}
           />
           <button
             onClick={addCandidate}
-            className="rounded border border-border-strong px-2 py-1 text-2xs font-medium text-ink transition hover:border-accent hover:text-accent"
+            disabled={isDraftDuplicate}
+            className="rounded border border-border-strong px-2 py-1 text-2xs font-medium text-ink transition hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-40"
           >
             Add
           </button>
+          {isDraftDuplicate && <span className="text-2xs text-warn">Already added</span>}
         </div>
 
         <div className="h-4 w-px bg-border" />
@@ -671,7 +713,7 @@ export function LightnessPlanner({
                   : { left: mousePos.x + 14, top: mousePos.y - 8 }
               }
             >
-              <Tooltip entry={hoveredEntry} prev={prevEntry} background={background} />
+              <Tooltip entry={hoveredEntry} prev={prevEntry} next={nextEntry} background={background} />
             </div>
           )
         )}
