@@ -25,7 +25,7 @@ type ExportFormat = 'figma' | 'css' | 'js';
 const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
   { format: 'figma', label: 'Figma Variables (JSON)' },
   { format: 'css', label: 'CSS Variables' },
-  { format: 'js', label: 'JS / Tailwind Tokens' },
+  { format: 'js', label: 'JS Tokens' },
 ];
 
 export function AppShell() {

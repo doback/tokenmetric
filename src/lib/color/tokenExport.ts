@@ -191,7 +191,9 @@ function setNested(tree: TokenTree, path: string, hex: string): void {
 /**
  * A plain `export const colors = {...}` ES module - nested by "/" segment
  * (core.yellow.L77, secondary.accent, background.light), ready to import
- * directly or spread into a Tailwind config's `theme.colors`.
+ * directly into any JS/TS codebase (inline styles, charting libs, etc).
+ * Framework-agnostic by design - not shaped as a Tailwind `theme.colors`
+ * config, so no "Tailwind" claim in the export label above it.
  */
 export function buildJsTokens(tokens: ColorToken[]): string {
   const tree: TokenTree = {};

@@ -1,8 +1,8 @@
 # Sorti → Figma Variables
 
-A local dev plugin that turns the JSON from Sorti's **Export JSON**
-button into real Figma Variables (a collection named "Sorti", one
-variable per tint/shade step, secondary color, and background).
+A local dev plugin that turns the JSON from Sorti's **Export → Figma
+Variables (JSON)** option into real Figma Variables (a collection named
+"Sorti", one variable per tint/shade step, secondary color, and background).
 
 ## Install (once)
 
@@ -12,8 +12,8 @@ variable per tint/shade step, secondary color, and background).
 
 ## Use
 
-1. In Sorti, click **Export JSON** — this downloads a
-   `<project-name>-figma-variables.json` file.
+1. In Sorti, click **Export → Figma Variables (JSON)** — this downloads a
+   `sorti-palette.json` file.
 2. In a Figma file, run **Plugins → Development → Sorti → Variables**.
 3. In the plugin panel, choose that downloaded file (or paste its contents),
    then click **Create / update variables**.
