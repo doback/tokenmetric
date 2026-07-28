@@ -8,6 +8,7 @@ import type {
   Project,
   SecondaryAnchor,
   SecondaryColor,
+  StepNamingMode,
 } from '@/types/color';
 import { sampleProject } from '@/data/sampleProject';
 import { detectInputFormat, makeColorId, normalizeToHex } from '@/lib/color/parse';
@@ -49,6 +50,7 @@ interface ProjectStore {
   setDarkBackground: (rawInput: string) => { ok: true } | { ok: false; error: string };
   setBackgroundMode: (mode: 'light' | 'dark') => void;
   setAnalysisSpace: (space: AnalysisSpace) => void;
+  setStepNamingMode: (mode: StepNamingMode) => void;
   setProjectName: (name: string) => void;
   setCandidates: (next: PlannerCandidate[]) => void;
   setSortedByLightness: (value: boolean) => void;
@@ -161,6 +163,10 @@ export const useProjectStore = create<ProjectStore>()(
         set((state) => ({ project: { ...state.project, analysisSpace: space } }));
       },
 
+      setStepNamingMode: (mode) => {
+        set((state) => ({ project: { ...state.project, stepNamingMode: mode } }));
+      },
+
       setProjectName: (name) => {
         set((state) => ({ project: { ...state.project, name } }));
       },
@@ -230,7 +236,7 @@ export const useProjectStore = create<ProjectStore>()(
       resetToSample: () => set({ project: sampleProject }),
     }),
     {
-      name: 'brand-color-lab/project',
+      name: 'sorti/project',
       // Default `persist` merge only shallow-merges top-level store keys, so
       // a `project` blob saved before a schema change (missing e.g.
       // `candidates` or `backgroundMode`) would otherwise silently replace

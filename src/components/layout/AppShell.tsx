@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
+import { ChevronDown, Download } from 'lucide-react';
 import { useProjectStore } from '@/store/useProjectStore';
 import { activeBackground, type PlannerCandidate } from '@/types/color';
 import { buildReadout } from '@/lib/color/analysisSpace';
 import { derivedPaletteSteps } from '@/lib/color/lightnessPlanner';
 import { secondaryColorsToBrandColors } from '@/lib/color/secondaryColors';
+import { buildColorTokens, buildCssVariables, buildFigmaVariablesExport, buildJsTokens } from '@/lib/color/tokenExport';
 import { colorBlindnessFilterStyle } from '@/lib/colorBlindness';
+import { downloadJson, downloadText } from '@/lib/download';
 import { PaletteBanner } from '@/components/PaletteBanner';
 import { BackgroundSelector } from '@/components/BackgroundSelector';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
@@ -13,8 +16,17 @@ import { AnalysisSpaceSelector } from '@/components/AnalysisSpaceSelector';
 import { LightnessContrastSteps } from '@/components/charts/LightnessContrastSteps';
 import { LightnessPlanner } from '@/components/charts/LightnessPlanner';
 import { Cam02UcsPlot } from '@/components/charts/Cam02UcsPlot';
-import { DevNumberBadge } from '@/components/DevNumberBadge';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+type ExportFormat = 'figma' | 'css' | 'js';
+
+const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
+  { format: 'figma', label: 'Figma Variables (JSON)' },
+  { format: 'css', label: 'CSS Variables' },
+  { format: 'js', label: 'JS / Tailwind Tokens' },
+];
 
 export function AppShell() {
   const project = useProjectStore((s) => s.project);
@@ -79,6 +91,17 @@ export function AppShell() {
     [project.colors, candidates]
   );
 
+  function handleExport(format: ExportFormat) {
+    const tokens = buildColorTokens(project, paletteSteps, project.stepNamingMode);
+    if (format === 'figma') {
+      downloadJson('sorti-palette.json', buildFigmaVariablesExport(tokens));
+    } else if (format === 'css') {
+      downloadText('sorti-palette.css', buildCssVariables(tokens), 'text/css');
+    } else {
+      downloadText('sorti-palette.js', buildJsTokens(tokens), 'text/javascript');
+    }
+  }
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
       <ColorBlindnessFilters />
@@ -90,7 +113,25 @@ export function AppShell() {
             Generate accessible, production-ready design tokens from your brand colours in seconds
           </p>
         </div>
-        <AccessibilityMenu />
+        <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <Download className="size-4" />
+                Export
+                <ChevronDown className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {EXPORT_OPTIONS.map((option) => (
+                <DropdownMenuItem key={option.format} onSelect={() => handleExport(option.format)}>
+                  {option.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <AccessibilityMenu />
+        </div>
       </header>
 
       <div
@@ -101,8 +142,7 @@ export function AppShell() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
             <PaletteBanner readouts={readouts} />
 
-            <div className="relative flex-shrink-0 border-t border-border p-4">
-              <DevNumberBadge n={2} />
+            <div className="flex-shrink-0 border-t border-border p-4">
               <BackgroundSelector />
             </div>
           </div>
@@ -110,7 +150,6 @@ export function AppShell() {
 
         <main className="flex h-full min-h-0 min-w-0 flex-col">
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border bg-surface p-4">
-            <DevNumberBadge n={3} />
             <Tabs defaultValue="planner" className="flex min-h-0 min-w-0 flex-1 flex-col">
               <TabsList variant="line" className="justify-start gap-10 self-start">
                 <TabsTrigger value="planner" className="flex-none px-0">
@@ -138,7 +177,12 @@ export function AppShell() {
               </TabsContent>
 
               <TabsContent value="palette" className="mt-4 flex min-h-0 min-w-0 flex-col overflow-y-auto">
-                <LightnessContrastSteps colors={allColors} background={background} steps={paletteSteps} />
+                <LightnessContrastSteps
+                  colors={allColors}
+                  background={background}
+                  steps={paletteSteps}
+                  namingMode={project.stepNamingMode}
+                />
               </TabsContent>
 
               <TabsContent value="3d" className="mt-4 flex min-h-0 flex-col overflow-y-auto">

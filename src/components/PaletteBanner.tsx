@@ -13,7 +13,6 @@ import { Label } from '@/components/ui/label';
 import { ColorPicker } from '@/components/ui/color-picker';
 import { Slider } from '@/components/ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DevNumberBadge } from '@/components/DevNumberBadge';
 
 interface Props {
   readouts: ColorReadout[];
@@ -263,7 +262,7 @@ function EditableSecondaryRow({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label className="text-2xs uppercase tracking-wide text-ink-faint">Default lightness</Label>
+        <Label className="text-2xs uppercase tracking-wide text-ink-faint">Anchored to</Label>
         <AnchorSelect
           options={options}
           value={secondary.anchor ? anchorKey(secondary.anchor) : ''}
@@ -394,6 +393,14 @@ export function PaletteBanner({ readouts }: Props) {
 
   const options = useMemo(() => anchorOptions(project), [project]);
 
+  // Secondary colors whose anchor was deleted - kept in the list rather than
+  // dropped, but easy to lose track of if you're not currently scrolled to
+  // them, so the mode switcher below surfaces a count.
+  const orphanCount = useMemo(
+    () => project.secondaryColors.filter((s) => s.anchor === null).length,
+    [project.secondaryColors]
+  );
+
   // Keep the anchor selection pointed at a still-valid option (defaulting to
   // the lightest step) as colors/candidates come and go.
   useEffect(() => {
@@ -478,7 +485,6 @@ export function PaletteBanner({ readouts }: Props) {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <DevNumberBadge n={1} />
       <div className="flex-shrink-0 p-4">
         <div className="mb-3 flex rounded-md border border-border-strong p-0.5">
           <button
@@ -493,11 +499,19 @@ export function PaletteBanner({ readouts }: Props) {
           <button
             type="button"
             onClick={() => setFormMode('secondary')}
-            className={`flex-1 rounded-sm px-2 py-1 text-2xs font-medium transition ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-sm px-2 py-1 text-2xs font-medium transition ${
               formMode === 'secondary' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
             }`}
           >
             Secondary colors
+            {orphanCount > 0 && (
+              <span
+                className="flex h-4 min-w-4 items-center justify-center rounded-full bg-warn px-1 text-[10px] font-bold text-canvas"
+                title={`${orphanCount} secondary color${orphanCount === 1 ? '' : 's'} need${orphanCount === 1 ? 's' : ''} a new anchor`}
+              >
+                {orphanCount}
+              </span>
+            )}
           </button>
         </div>
 
@@ -641,7 +655,7 @@ export function PaletteBanner({ readouts }: Props) {
 
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="secondary-anchor" className="text-2xs uppercase tracking-wide text-ink-faint">
-                    Default lightness
+                    Anchored to
                   </Label>
                   <AnchorSelect id="secondary-anchor" options={options} value={secAnchorKey} onChange={setSecAnchorKey} />
                 </div>

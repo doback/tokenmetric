@@ -1,18 +1,23 @@
 import { useMemo } from 'react';
-import type { BrandColor } from '@/types/color';
+import type { BrandColor, StepNamingMode } from '@/types/color';
 import { generateRampAtSteps } from '@/lib/color/ramp';
 import { contrastRatio, wcagLevelForText, type WcagLevel } from '@/lib/color/contrast';
-import { labLightness } from '@/lib/color/lightnessPlanner';
+import { labLightness, stepIndexLabel } from '@/lib/color/lightnessPlanner';
+import { StepNamingModeSelector } from '@/components/StepNamingModeSelector';
 
 interface Props {
   colors: BrandColor[];
   background: string;
   /** Lightness steps to render, derived from the core colors + Lightness Planner candidates (see lib/color/lightnessPlanner.ts). */
   steps: number[];
+  /** 'index' shows Tailwind-style 100/200/300..., 'value' shows the step's actual L*. */
+  namingMode: StepNamingMode;
 }
 
 interface StepCell {
   step: number;
+  /** What's actually shown on the swatch - depends on `namingMode`. */
+  label: string;
   hex: string;
   ratio: number;
   level: WcagLevel;
@@ -82,7 +87,7 @@ function Cell({ cell }: { cell: StepCell }) {
         color: textColor,
         boxShadow: cell.isOrigin ? `inset 0 0 0 2px ${textColor}` : undefined,
       }}
-      aria-label={`Lightness ${cell.step}, ${cell.hex}, contrast ${cell.ratio.toFixed(2)}:1, ${LEVEL_LABEL[cell.level]}${cell.isOrigin ? ', original brand color' : ''}`}
+      aria-label={`${cell.label}, lightness ${cell.step}, ${cell.hex}, contrast ${cell.ratio.toFixed(2)}:1, ${LEVEL_LABEL[cell.level]}${cell.isOrigin ? ', original brand color' : ''}`}
     >
       {cell.isOrigin && (
         <span
@@ -92,7 +97,7 @@ function Cell({ cell }: { cell: StepCell }) {
           aria-hidden
         />
       )}
-      <div className="text-lg font-bold leading-none">{cell.step}</div>
+      <div className="text-lg font-bold leading-none">{cell.label}</div>
       <div className="whitespace-nowrap font-mono text-xs font-semibold">{cell.hex}</div>
       <div className="whitespace-nowrap font-mono text-xs font-bold">{cell.ratio.toFixed(2)}:1</div>
       <div className={`whitespace-nowrap font-mono text-xs font-bold ${LEVEL_COLOR[cell.level]}`}>
@@ -106,11 +111,13 @@ function ColorRow({
   color,
   background,
   steps,
+  namingMode,
   isFirst,
 }: {
   color: BrandColor;
   background: string;
   steps: number[];
+  namingMode: StepNamingMode;
   isFirst: boolean;
 }) {
   const cells = useMemo<StepCell[]>(() => {
@@ -124,9 +131,10 @@ function ColorRow({
       // original hex bit-for-bit).
       const hex = isOrigin ? color.hex : ramp[i];
       const ratio = contrastRatio(hex, background);
-      return { step, hex, ratio, level: wcagLevelForText(ratio), isOrigin };
+      const label = namingMode === 'index' ? String(stepIndexLabel(i)) : String(step);
+      return { step, label, hex, ratio, level: wcagLevelForText(ratio), isOrigin };
     });
-  }, [color.hex, background, steps]);
+  }, [color.hex, background, steps, namingMode]);
 
   return (
     <div className={`flex ${isFirst ? '' : 'border-t border-border'}`}>
@@ -159,7 +167,7 @@ function ColorRow({
  * roadmap, expanded into a full tonal scale per color rather than just the
  * base value.
  */
-export function LightnessContrastSteps({ colors, background, steps }: Props) {
+export function LightnessContrastSteps({ colors, background, steps, namingMode }: Props) {
   if (colors.length === 0) {
     return (
       <div className="flex h-32 items-center justify-center rounded border border-dashed border-border text-sm text-ink-faint">
@@ -174,10 +182,20 @@ export function LightnessContrastSteps({ colors, background, steps }: Props) {
         Your palette is generated from your core colours and lightness scale, creating consistent, predictable
         colours with built-in accessibility. The highlighted swatch indicates the default colour for each palette.
       </p>
-      <Legend />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Legend />
+        <StepNamingModeSelector />
+      </div>
       <div className="overflow-x-auto rounded-md border border-border">
         {colors.map((color, i) => (
-          <ColorRow key={color.id} color={color} background={background} steps={steps} isFirst={i === 0} />
+          <ColorRow
+            key={color.id}
+            color={color}
+            background={background}
+            steps={steps}
+            namingMode={namingMode}
+            isFirst={i === 0}
+          />
         ))}
       </div>
     </div>

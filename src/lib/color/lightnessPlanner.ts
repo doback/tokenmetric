@@ -195,3 +195,13 @@ export function derivedPaletteSteps(colorHexes: string[], candidateLightnesses: 
   );
   return Array.from(new Set(rounded)).sort((a, b) => b - a);
 }
+
+/**
+ * Tailwind-style index label for a step's position `i` (0-based) in a
+ * light-to-dark sorted steps array - the lightest step is 100, the next is
+ * 200, and so on. Shared by the Palette tab's cell numbers and the token
+ * exporters so both name a given step identically.
+ */
+export function stepIndexLabel(i: number): number {
+  return (i + 1) * 100;
+}

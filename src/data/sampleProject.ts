@@ -14,6 +14,7 @@ export const sampleProject: Project = {
   background: '#FFFFFF',
   backgroundMode: 'light',
   analysisSpace: 'cam02ucs',
+  stepNamingMode: 'index',
   contrastFormula: 'wcag2',
   candidates: [],
   secondaryColors: [],

@@ -6,6 +6,15 @@
  */
 export type AnalysisSpace = 'cam02ucs' | 'oklab' | 'lab' | 'lch' | 'hsl';
 
+/**
+ * How the Palette tab (and token export) labels each lightness step: 'index'
+ * numbers steps positionally like Tailwind (lightest -> 100, next -> 200,
+ * ...); 'value' labels each step with its actual L* (matching the
+ * Lightness Planner's own scale, prefixed "L" in exports to disambiguate
+ * from an index).
+ */
+export type StepNamingMode = 'index' | 'value';
+
 export type InputFormat = 'hex' | 'rgb' | 'hsl';
 
 /** Simulated vision deficiency applied as a display-only filter over the whole app (lib/colorBlindness.ts). */
@@ -67,6 +76,7 @@ export interface Project {
   /** Color-vision-deficiency simulation applied over the whole app (Accessibility menu), 'none' by default. */
   colorBlindnessMode: ColorBlindnessMode;
   analysisSpace: AnalysisSpace;
+  stepNamingMode: StepNamingMode;
   contrastFormula: 'wcag2'; // 'apca' arrives in phase 2
 }
 
