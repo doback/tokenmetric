@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.0.0",
     "ciebase-ts": "^0.1.5",
     "ciecam02-ts": "^0.1.0",
     "class-variance-authority": "^0.7.1",
