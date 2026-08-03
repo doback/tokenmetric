@@ -9,6 +9,7 @@ import { buildColorTokens, buildCssVariables, buildFigmaVariablesExport, buildJs
 import { colorBlindnessFilterStyle } from '@/lib/colorBlindness';
 import { downloadJson, downloadText } from '@/lib/download';
 import { PaletteBanner } from '@/components/PaletteBanner';
+import { AnalyseWorkspace } from '@/components/layout/AnalyseWorkspace';
 import { BackgroundSelector } from '@/components/BackgroundSelector';
 import { AccessibilityMenu } from '@/components/AccessibilityMenu';
 import { ColorBlindnessFilters } from '@/components/ColorBlindnessFilters';
@@ -29,6 +30,8 @@ const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
 ];
 
 export function AppShell() {
+  const [appMode, setAppMode] = useState<'create' | 'analyse'>('create');
+
   const project = useProjectStore((s) => s.project);
   const setCandidatesInStore = useProjectStore((s) => s.setCandidates);
   // Whichever of light/dark mode is currently selected - the single value
@@ -107,33 +110,58 @@ export function AppShell() {
       <ColorBlindnessFilters />
 
       <header className="flex flex-shrink-0 items-center justify-between border-b border-border px-6 py-4">
-        <div>
-          <h1 className="text-sm font-semibold tracking-wide text-ink">Sorti</h1>
-          <p className="text-2xs text-ink-faint">
-            Generate accessible, production-ready design tokens from your brand colours in seconds
-          </p>
+        <div className="flex items-center gap-6">
+          <div>
+            <h1 className="text-sm font-semibold tracking-wide text-ink">Sorti</h1>
+            <p className="text-2xs text-ink-faint">
+              Generate accessible, production-ready design tokens from your brand colours in seconds
+            </p>
+          </div>
+          <div className="flex rounded-md border border-border-strong p-0.5">
+            <button
+              type="button"
+              onClick={() => setAppMode('create')}
+              className={`rounded-sm px-3 py-1 text-2xs font-medium transition ${
+                appMode === 'create' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
+              }`}
+            >
+              Create
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppMode('analyse')}
+              className={`rounded-sm px-3 py-1 text-2xs font-medium transition ${
+                appMode === 'analyse' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
+              }`}
+            >
+              Analyse
+            </button>
+          </div>
         </div>
         <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                <Download className="size-4" />
-                Export
-                <ChevronDown className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {EXPORT_OPTIONS.map((option) => (
-                <DropdownMenuItem key={option.format} onSelect={() => handleExport(option.format)}>
-                  {option.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {appMode === 'create' && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Download className="size-4" />
+                  Export
+                  <ChevronDown className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {EXPORT_OPTIONS.map((option) => (
+                  <DropdownMenuItem key={option.format} onSelect={() => handleExport(option.format)}>
+                    {option.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <AccessibilityMenu />
         </div>
       </header>
 
+      {appMode === 'create' ? (
       <div
         className="grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)] gap-6 p-6"
         style={{ filter: colorBlindnessFilterStyle(project.colorBlindnessMode) }}
@@ -199,6 +227,11 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <AnalyseWorkspace />
+        </div>
+      )}
     </div>
   );
 }
