@@ -109,34 +109,32 @@ export function AppShell() {
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
       <ColorBlindnessFilters />
 
-      <header className="flex flex-shrink-0 items-center justify-between border-b border-border px-6 py-4">
-        <div className="flex items-center gap-6">
-          <div>
-            <h1 className="text-sm font-semibold tracking-wide text-ink">Sorti</h1>
-            <p className="text-2xs text-ink-faint">
-              Generate accessible, production-ready design tokens from your brand colours in seconds
-            </p>
-          </div>
-          <div className="flex rounded-md border border-border-strong p-0.5">
-            <button
-              type="button"
-              onClick={() => setAppMode('create')}
-              className={`rounded-sm px-3 py-1 text-2xs font-medium transition ${
-                appMode === 'create' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
-              }`}
-            >
-              Create
-            </button>
-            <button
-              type="button"
-              onClick={() => setAppMode('analyse')}
-              className={`rounded-sm px-3 py-1 text-2xs font-medium transition ${
-                appMode === 'analyse' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
-              }`}
-            >
-              Analyse
-            </button>
-          </div>
+      <header className="relative flex flex-shrink-0 items-center justify-between border-b border-border px-6 py-4">
+        <div>
+          <h1 className="text-sm font-semibold tracking-wide text-ink">Sorti</h1>
+          <p className="text-2xs text-ink-faint">
+            Generate accessible, production-ready design tokens from your brand colours in seconds
+          </p>
+        </div>
+        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 rounded-md border border-border-strong p-0.5">
+          <button
+            type="button"
+            onClick={() => setAppMode('create')}
+            className={`rounded-sm px-3 py-1 text-2xs font-medium transition ${
+              appMode === 'create' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
+            }`}
+          >
+            Create
+          </button>
+          <button
+            type="button"
+            onClick={() => setAppMode('analyse')}
+            className={`rounded-sm px-3 py-1 text-2xs font-medium transition ${
+              appMode === 'analyse' ? 'bg-surface-raised text-ink' : 'text-ink-faint hover:text-ink'
+            }`}
+          >
+            Analyse
+          </button>
         </div>
         <div className="flex items-center gap-2">
           {appMode === 'create' && (

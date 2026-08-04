@@ -29,7 +29,7 @@ interface AnalyseStore {
   /** Blank input clears the swatch back to "not entered yet" (not an error) - only unparseable non-blank input errors. */
   updateSwatchHex: (setId: string, swatchId: string, rawInput: string) => { ok: true } | { ok: false; error: string };
   setSuppressDuplicateWarning: (value: boolean) => void;
-  /** Dev/testing helper: appends the Decorative Colours palette (16 families x 11 shades) as one set per family, for exercising the table with realistic data. */
+  /** Dev/testing helper: appends the real Solids palette (12 families x 10 shades) as one set per family, for exercising the table with realistic data. */
   seedTestData: () => void;
   clearAll: () => void;
   undo: () => void;

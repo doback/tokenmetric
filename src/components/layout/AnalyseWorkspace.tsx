@@ -60,7 +60,7 @@ export function AnalyseWorkspace() {
                 actionLabel="Clear all"
                 onConfirm={clearAll}
               />
-              {/* Testing-only helper: fills the table with the real Decorative Colours palette (16 families x 11 shades) without hand-entering it. */}
+              {/* Testing-only helper: fills the table with the real Solids palette (12 families x 10 shades) without hand-entering it. */}
               <Button variant="outline" size="sm" onClick={seedTestData}>
                 Seed test data
               </Button>
