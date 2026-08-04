@@ -5,6 +5,7 @@ import { useAnalyseStore } from '@/store/useAnalyseStore';
 import { readableTextColor } from '@/lib/color/contrast';
 import { labLightness } from '@/lib/color/lightnessPlanner';
 import { normalizeToHex } from '@/lib/color/parse';
+import { scanImageForColorScales, type ScannedToken } from '@/lib/color/imageHexScan';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -90,11 +91,12 @@ function AddSetDialog({ trigger }: { trigger: ReactNode }) {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    const hexInputs = hexText
+    const tokenInputs = hexText
       .split(/[\s,]+/)
       .map((token) => token.trim())
-      .filter(Boolean);
-    createSet(name.trim(), hexInputs);
+      .filter(Boolean)
+      .map((hex) => ({ hex }));
+    createSet(name.trim(), tokenInputs);
     handleOpenChange(false);
   }
 
@@ -138,6 +140,195 @@ function AddSetDialog({ trigger }: { trigger: ReactNode }) {
             </Button>
             <Button type="submit" size="sm">
               Add color scale
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface ScannedGroupDraft {
+  id: string;
+  name: string;
+  /** One token per line, as "name: hex" (or bare "hex" when no name was found) - parsed back out on submit. */
+  tokensText: string;
+}
+
+function formatTokensText(tokens: ScannedToken[]): string {
+  return tokens.map((t) => (t.name ? `${t.name}: ${t.hex}` : t.hex)).join('\n');
+}
+
+function parseTokensText(text: string): { hex: string; name?: string }[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const colonIndex = line.indexOf(':');
+      if (colonIndex === -1) return { hex: line };
+      return { name: line.slice(0, colonIndex).trim(), hex: line.slice(colonIndex + 1).trim() };
+    });
+}
+
+/**
+ * Standalone modal for building color scales from an image instead of
+ * typing them in - upload or paste a reference-chart screenshot, OCR (see
+ * lib/color/imageHexScan.ts) groups whatever hex codes it finds by row
+ * (a family name on the left, its shades to the right, same shape as a
+ * typical design-token sheet) into one draft scale per row. Each draft's
+ * name and token list stay fully editable before creating, since the
+ * grouping/naming is a best-effort read of the image, not guaranteed
+ * correct. Kept separate from AddSetDialog since scanning is its own
+ * distinct entry point, not a detail of manual entry.
+ */
+function ScanImageDialog({ trigger }: { trigger: ReactNode }) {
+  const createSet = useAnalyseStore((s) => s.createSet);
+  const [open, setOpen] = useState(false);
+  const [groups, setGroups] = useState<ScannedGroupDraft[]>([]);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setGroups([]);
+      setScanMessage(null);
+      setIsScanning(false);
+    }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (groups.length === 0 || groups.some((g) => !g.name.trim())) return;
+    for (const group of groups) {
+      createSet(group.name.trim(), parseTokensText(group.tokensText));
+    }
+    handleOpenChange(false);
+  }
+
+  async function scanImage(source: File | Blob) {
+    setIsScanning(true);
+    setScanMessage(null);
+    try {
+      const found = await scanImageForColorScales(source);
+      if (found.length === 0) {
+        setScanMessage("Couldn't find any hex codes in that image - try a clearer or more zoomed-in shot.");
+        return;
+      }
+      setGroups((prev) => [
+        ...prev,
+        ...found.map((g, i) => ({ id: `${Date.now()}_${i}`, name: g.name, tokensText: formatTokensText(g.tokens) })),
+      ]);
+      const totalHex = found.reduce((sum, g) => sum + g.tokens.length, 0);
+      setScanMessage(
+        `Found ${totalHex} hex code${totalHex === 1 ? '' : 's'} across ${found.length} scale${found.length === 1 ? '' : 's'} - review below before creating.`
+      );
+    } catch {
+      setScanMessage("Couldn't scan that image. Try again, or enter the tokens manually.");
+    } finally {
+      setIsScanning(false);
+    }
+  }
+
+  function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) scanImage(file);
+  }
+
+  function handlePaste(e: React.ClipboardEvent) {
+    const item = [...e.clipboardData.items].find((i) => i.type.startsWith('image/'));
+    if (!item) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    scanImage(file);
+  }
+
+  function updateGroup(id: string, patch: Partial<Pick<ScannedGroupDraft, 'name' | 'tokensText'>>) {
+    setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  }
+
+  function removeGroup(id: string) {
+    setGroups((prev) => prev.filter((g) => g.id !== id));
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Scan image for tokens</DialogTitle>
+          <DialogDescription>
+            Upload or paste a reference-chart image - we'll read any printed hex codes and shade labels off it and group them into a
+            color scale per row (client-side, no upload to a server). Each token below is "name: hex" on its own line - edit freely.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => e.key === 'Enter' && fileInputRef.current?.click()}
+            onPaste={handlePaste}
+            className="cursor-pointer rounded-lg border border-dashed border-border-strong px-4 py-6 text-center transition hover:border-accent focus-visible:border-accent focus-visible:outline-none"
+          >
+            <p className="text-sm font-medium text-ink">{isScanning ? 'Scanning…' : 'Click to upload, or paste an image'}</p>
+            <p className="mt-1 text-2xs text-ink-faint">⌘/Ctrl+V to paste - works anywhere in this box - scan another image to add more scales</p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileSelected}
+              className="hidden"
+              aria-label="Upload image to scan for hex codes"
+            />
+          </div>
+
+          {scanMessage && <p className="text-2xs text-ink-faint">{scanMessage}</p>}
+
+          {groups.length > 0 && (
+            <div className="flex flex-col gap-2">
+              {groups.map((group) => (
+                <div key={group.id} className="flex flex-col gap-1.5 rounded-lg border border-border px-3 py-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={group.name}
+                      onChange={(e) => updateGroup(group.id, { name: e.target.value })}
+                      placeholder="Scale name"
+                      aria-label="Scale name"
+                      required
+                      className="h-7 flex-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeGroup(group.id)}
+                      aria-label={`Remove ${group.name || 'this scale'}`}
+                      className="flex-shrink-0 text-ink-faint transition hover:text-warn"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <textarea
+                    value={group.tokensText}
+                    onChange={(e) => updateGroup(group.id, { tokensText: e.target.value })}
+                    aria-label={`Tokens for ${group.name || 'this scale'}`}
+                    rows={Math.min(Math.max(group.tokensText.split('\n').length, 2), 8)}
+                    className="w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-1.5 font-mono text-2xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => handleOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={groups.length === 0}>
+              Create {groups.length > 1 ? `${groups.length} color scales` : 'color scale'}
             </Button>
           </DialogFooter>
         </form>
@@ -403,7 +594,7 @@ function SetRow({
           {swatches.length} token{swatches.length === 1 ? '' : 's'}
         </span>
       </div>
-      <div className="flex overflow-x-auto">
+      <div className="flex">
         {swatches.map((sw) => (
           <SwatchCell key={sw.id} setId={setId} swatch={sw} autoFocusHex={sw.id === lastAddedSwatchId} />
         ))}
@@ -428,7 +619,10 @@ export function AnalysePaletteTable() {
     return (
       <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border px-6 py-10 text-center">
         <p className="text-sm text-ink-faint">No color scales yet — add one to start entering colors.</p>
-        <AddSetDialog trigger={<Button variant="outline" size="sm">Add color scale</Button>} />
+        <div className="flex items-center gap-2">
+          <AddSetDialog trigger={<Button variant="outline" size="sm">Add color scale</Button>} />
+          <ScanImageDialog trigger={<Button variant="outline" size="sm">Scan image</Button>} />
+        </div>
       </div>
     );
   }
@@ -440,7 +634,10 @@ export function AnalysePaletteTable() {
           <SetRow key={s.id} setId={s.id} name={s.name} swatches={s.swatches} isFirst={i === 0} />
         ))}
       </div>
-      <AddSetDialog trigger={<Button variant="outline" size="sm" className="self-start">Add color scale</Button>} />
+      <div className="flex items-center gap-2">
+        <AddSetDialog trigger={<Button variant="outline" size="sm">Add color scale</Button>} />
+        <ScanImageDialog trigger={<Button variant="outline" size="sm">Scan image</Button>} />
+      </div>
     </div>
   );
 }

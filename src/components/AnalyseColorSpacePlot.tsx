@@ -32,6 +32,11 @@ export function AnalyseColorSpacePlot() {
   const sets = useAnalyseStore((s) => s.sets);
   const [analysisSpace, setAnalysisSpace] = useState<AnalysisSpace>('cam02ucs');
   const [showGamut, setShowGamut] = useState(false);
+  // Connects "token 1 of every color scale" to "token 1 of the next", etc,
+  // the 3D equivalent of the Lightness tab's dashed position lines - lets a
+  // discrepancy at a given position (e.g. one scale's 500 sitting far from
+  // where every other scale's 500 lands) jump out even in 3D space.
+  const [showPositionLinks, setShowPositionLinks] = useState(false);
   // Plotly's `uirevision` doesn't reliably carry a gl3d scene's camera
   // across a `Plotly.react` call on its own (unlike 2D zoom/pan) - each
   // re-render otherwise snaps the camera back to its default. Tracking the
@@ -56,23 +61,55 @@ export function AnalyseColorSpacePlot() {
   );
 
   const { data, layout } = useMemo(() => {
-    const setTraces: Partial<Data>[] = setsWithColor.map((s) => {
-      const name = s.name || 'Untitled';
-      const points = s.swatches.map((sw) => computeInSpace(sw.hex, analysisSpace));
-      return {
-        type: 'scatter3d',
-        mode: 'markers+lines',
-        name,
-        x: points.map((p) => p.coords3d.x),
-        y: points.map((p) => p.coords3d.y),
-        z: points.map((p) => p.coords3d.z),
-        text: s.swatches.map((sw) => `${name} · ${sw.name || sw.hex}`),
-        hovertemplate: '%{text}<extra></extra>',
-        marker: { size: 5, color: s.swatches.map((sw) => sw.hex) },
-        line: { color: '#5c6370', width: 2 },
-        showlegend: false,
-      };
-    });
+    // Computed once per set and reused for both its own trace and the
+    // cross-scale position-link grouping below, rather than calling
+    // computeInSpace twice for the same token.
+    const perSet = setsWithColor.map((s) => ({
+      name: s.name || 'Untitled',
+      swatches: s.swatches,
+      points: s.swatches.map((sw) => computeInSpace(sw.hex, analysisSpace).coords3d),
+    }));
+
+    const setTraces: Partial<Data>[] = perSet.map(({ name, swatches, points }) => ({
+      type: 'scatter3d',
+      mode: 'markers+lines',
+      name,
+      x: points.map((p) => p.x),
+      y: points.map((p) => p.y),
+      z: points.map((p) => p.z),
+      text: swatches.map((sw) => `${name} · ${sw.name || sw.hex}`),
+      hovertemplate: '%{text}<extra></extra>',
+      marker: { size: 5, color: swatches.map((sw) => sw.hex) },
+      line: { color: '#5c6370', width: 2 },
+      showlegend: false,
+    }));
+
+    const positionTraces: Partial<Data>[] = showPositionLinks
+      ? (() => {
+          const byIndex = new Map<number, { x: number; y: number; z: number }[]>();
+          perSet.forEach(({ points }) => {
+            points.forEach((p, index) => {
+              const pts = byIndex.get(index) ?? [];
+              pts.push(p);
+              byIndex.set(index, pts);
+            });
+          });
+          return [...byIndex.entries()]
+            .filter(([, pts]) => pts.length >= 2)
+            .map(([index, pts]) => ({
+              type: 'scatter3d',
+              mode: 'lines',
+              x: pts.map((p) => p.x),
+              y: pts.map((p) => p.y),
+              z: pts.map((p) => p.z),
+              line: { color: '#9aa1ac', width: 2, dash: 'dot' },
+              opacity: 0.55,
+              hoverinfo: 'skip',
+              showlegend: false,
+              name: `Token ${index + 1}`,
+            }));
+        })()
+      : [];
 
     const gamutTrace: Partial<Data>[] = showGamut
       ? [
@@ -93,8 +130,9 @@ export function AnalyseColorSpacePlot() {
         ]
       : [];
 
-    // Gamut mesh first so the color trajectories draw (and hover-hit-test) on top of it.
-    const traces = [...gamutTrace, ...setTraces];
+    // Gamut mesh first, then position links, so the per-scale color
+    // trajectories draw (and hover-hit-test) on top of both.
+    const traces = [...gamutTrace, ...positionTraces, ...setTraces];
 
     const axisLabels = setsWithColor[0]
       ? computeInSpace(setsWithColor[0].swatches[0].hex, analysisSpace).axisLabels
@@ -130,7 +168,7 @@ export function AnalyseColorSpacePlot() {
     };
 
     return { data: traces, layout };
-  }, [setsWithColor, analysisSpace, gamutMesh, showGamut, camera]);
+  }, [setsWithColor, analysisSpace, gamutMesh, showGamut, showPositionLinks, camera]);
 
   if (setsWithColor.length === 0) {
     return (
@@ -156,7 +194,15 @@ export function AnalyseColorSpacePlot() {
           </SelectContent>
         </Select>
       </div>
-      <LabeledSwitch id="analyse-show-gamut" checked={showGamut} onCheckedChange={setShowGamut} label="Show sRGB gamut" />
+      <div className="flex items-center gap-4">
+        <LabeledSwitch id="analyse-show-gamut" checked={showGamut} onCheckedChange={setShowGamut} label="Show sRGB gamut" />
+        <LabeledSwitch
+          id="analyse-show-position-links"
+          checked={showPositionLinks}
+          onCheckedChange={setShowPositionLinks}
+          label="Connect matching tokens"
+        />
+      </div>
       <div className="min-h-[480px] flex-1">
         <Plot
           data={data}

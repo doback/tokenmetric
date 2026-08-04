@@ -36,6 +36,12 @@ function yScaleFor(domainMax: number) {
   return (v: number) => MARGIN.top + PLOT_H - (v / domainMax) * PLOT_H;
 }
 
+/** Signed whole-number delta, e.g. 6 -> "+6", -7 -> "-7", null (no neighbor on that side) -> "—". */
+function formatSeparation(delta: number | null): string {
+  if (delta === null) return '—';
+  return `${delta > 0 ? '+' : ''}${delta.toFixed(0)}`;
+}
+
 /** Keeps the (0..1, 0..1)-normalized viewBox window inside the full SVG_W x SVG_H canvas. */
 function clampPan(pan: { x: number; y: number }, zoom: number) {
   const viewW = SVG_W / zoom;
@@ -221,11 +227,24 @@ export function AnalyseLightnessChart() {
     return [...byIndex.entries()].filter(([, points]) => points.length >= 2);
   })();
 
+  // "Separation" = this token's lightness minus its immediate neighbors' -
+  // same convention as Create's own Lightness Planner tooltip. Neighbors are
+  // the previous/next entry in the lane's own order (the same order its
+  // connecting line is drawn in), not sorted by lightness.
   const hoveredEntry = useMemo(() => {
     if (!hoveredKey) return null;
     for (const lane of lanes) {
-      const found = lane.entries.find((e) => `${lane.setId}:${e.swatchId}` === hoveredKey);
-      if (found) return { ...found, setName: lane.setName };
+      const idx = lane.entries.findIndex((e) => `${lane.setId}:${e.swatchId}` === hoveredKey);
+      if (idx === -1) continue;
+      const entry = lane.entries[idx];
+      const prev = idx > 0 ? lane.entries[idx - 1] : null;
+      const next = idx < lane.entries.length - 1 ? lane.entries[idx + 1] : null;
+      return {
+        ...entry,
+        setName: lane.setName,
+        toPrev: prev ? entry.lightness - prev.lightness : null,
+        toNext: next ? entry.lightness - next.lightness : null,
+      };
     }
     return null;
   }, [lanes, hoveredKey]);
@@ -469,6 +488,14 @@ export function AnalyseLightnessChart() {
                 <span className="text-ink-muted">Hex</span>
                 <span className="tabular font-medium text-ink">{hoveredEntry.hex}</span>
               </div>
+              {(hoveredEntry.toPrev !== null || hoveredEntry.toNext !== null) && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-ink-muted">Separation</span>
+                  <span className="tabular font-medium text-ink">
+                    {formatSeparation(hoveredEntry.toPrev)}/{formatSeparation(hoveredEntry.toNext)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}

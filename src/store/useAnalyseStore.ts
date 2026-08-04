@@ -18,8 +18,8 @@ interface AnalyseStore {
   history: AnalyseSet[][];
   future: AnalyseSet[][];
 
-  /** Creates a set with the given name and one swatch per valid hex in `hexInputs` (invalid entries are silently skipped) - a single undo step covers the whole thing, unlike building it up via addSet/addSwatch/updateSwatchHex one at a time. */
-  createSet: (name: string, hexInputs: string[]) => string;
+  /** Creates a set with the given name and one swatch per valid entry in `tokenInputs` (invalid hexes are silently skipped, an omitted/blank `name` leaves the swatch unnamed) - a single undo step covers the whole thing, unlike building it up via addSet/addSwatch/updateSwatchHex one at a time. */
+  createSet: (name: string, tokenInputs: { hex: string; name?: string }[]) => string;
   removeSet: (setId: string) => void;
   renameSet: (setId: string, name: string) => void;
 
@@ -58,12 +58,12 @@ export const useAnalyseStore = create<AnalyseStore>()(
 
         setSuppressDuplicateWarning: (value) => set({ suppressDuplicateWarning: value }),
 
-        createSet: (name, hexInputs) => {
+        createSet: (name, tokenInputs) => {
           pushHistory();
-          const swatches: AnalyseSwatch[] = hexInputs
-            .map((raw) => normalizeToHex(raw.trim()))
-            .filter((hex): hex is string => hex !== null)
-            .map((hex) => ({ id: makeColorId(), name: '', hex }));
+          const swatches: AnalyseSwatch[] = tokenInputs
+            .map((t) => ({ hex: normalizeToHex(t.hex.trim()), name: t.name?.trim() ?? '' }))
+            .filter((t): t is { hex: string; name: string } => t.hex !== null)
+            .map((t) => ({ id: makeColorId(), name: t.name, hex: t.hex }));
           const id = makeColorId();
           const newSet: AnalyseSet = { id, name, swatches };
           set((state) => ({ sets: [...state.sets, newSet] }));
