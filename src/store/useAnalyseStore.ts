@@ -22,6 +22,8 @@ interface AnalyseStore {
   createSet: (name: string, tokenInputs: { hex: string; name?: string }[]) => string;
   removeSet: (setId: string) => void;
   renameSet: (setId: string, name: string) => void;
+  /** Repositions the set with id `id` to sit at `toId`'s current index - drag-to-reorder, shared by the Palette and Lightness tabs (both just render `sets` in this order, so a reorder made in either shows up in the other). */
+  moveSet: (id: string, toId: string) => void;
 
   addSwatch: (setId: string) => string;
   removeSwatch: (setId: string, swatchId: string) => void;
@@ -79,6 +81,21 @@ export const useAnalyseStore = create<AnalyseStore>()(
           set((state) => ({
             sets: state.sets.map((s) => (s.id === setId ? { ...s, name } : s)),
           }));
+        },
+
+        moveSet: (id, toId) => {
+          const { sets } = get();
+          const fromIndex = sets.findIndex((s) => s.id === id);
+          const toIndex = sets.findIndex((s) => s.id === toId);
+          if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
+
+          pushHistory();
+          set((state) => {
+            const next = [...state.sets];
+            const [moved] = next.splice(fromIndex, 1);
+            next.splice(toIndex, 0, moved);
+            return { sets: next };
+          });
         },
 
         addSwatch: (setId) => {

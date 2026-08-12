@@ -18,6 +18,7 @@ export const sampleProject: Project = {
   contrastFormula: 'wcag2',
   candidates: [],
   secondaryColors: [],
+  paletteOrder: [],
   sortedByLightness: false,
   colorBlindnessMode: 'none',
   colors: [

@@ -71,6 +71,16 @@ export interface Project {
   /** What-if lightness probes from the Lightness Planner (lib/color/lightnessPlanner.ts's "Optimise" buttons, or manually added). */
   candidates: PlannerCandidate[];
   secondaryColors: SecondaryColor[];
+  /**
+   * User's drag-to-reorder order for the Create > Palette (and 3D) tabs,
+   * as a flat list of `colors`/`secondaryColors` ids - separate from the
+   * sidebar, which always keeps core colors and secondary colors in their
+   * own two sections regardless of this order (see AppShell's `allColors`).
+   * Empty until the user reorders; ids missing here (new colors, or an
+   * empty array) fall back to core-colors-then-secondary-colors order, and
+   * stale ids (removed colors) are silently dropped when resolving.
+   */
+  paletteOrder: string[];
   /** Whether the Lightness Planner's "Sort by lightness" view is active (vs. insertion order). */
   sortedByLightness: boolean;
   /** Color-vision-deficiency simulation applied over the whole app (Accessibility menu), 'none' by default. */

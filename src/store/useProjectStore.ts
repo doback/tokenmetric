@@ -13,6 +13,7 @@ import type {
 import { sampleProject } from '@/data/sampleProject';
 import { detectInputFormat, makeColorId, normalizeToHex } from '@/lib/color/parse';
 import { anchorOptions } from '@/lib/color/secondaryColors';
+import { resolvePaletteOrder } from '@/lib/color/paletteOrder';
 
 /** Unanchors any secondary color pointing at a now-deleted source, rather than deleting it (see types/color.ts's SecondaryColor doc). */
 function unanchorSecondaryColors(
@@ -122,18 +123,25 @@ export const useProjectStore = create<ProjectStore>()(
         }));
       },
 
-      /** Repositions the color with id `id` to sit at `toId`'s current index (drag-to-reorder in the sidebar palette). */
+      /**
+       * Repositions the color (or secondary color) with id `id` to sit at
+       * `toId`'s current index - drag-to-reorder, shared by the sidebar
+       * (core colors only) and the Palette tab (core + secondary, freely
+       * interleaved). Operates on `project.paletteOrder`, the single order
+       * both views derive from (see lib/color/paletteOrder.ts), so a
+       * reorder made in either place shows up in the other.
+       */
       moveColor: (id, toId) => {
         set((state) => {
-          const colors = state.project.colors;
-          const fromIndex = colors.findIndex((c) => c.id === id);
-          const toIndex = colors.findIndex((c) => c.id === toId);
+          const order = resolvePaletteOrder(state.project);
+          const fromIndex = order.indexOf(id);
+          const toIndex = order.indexOf(toId);
           if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return state;
 
-          const next = [...colors];
+          const next = [...order];
           const [moved] = next.splice(fromIndex, 1);
           next.splice(toIndex, 0, moved);
-          return { project: { ...state.project, colors: next } };
+          return { project: { ...state.project, paletteOrder: next } };
         });
       },
 

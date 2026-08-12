@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
+import { GripVertical, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import { useAnalyseStore } from '@/store/useAnalyseStore';
 import { labLightness } from '@/lib/color/lightnessPlanner';
 import { Switch } from '@/components/ui/switch';
@@ -83,7 +83,10 @@ interface Lane {
  */
 export function AnalyseLightnessChart() {
   const sets = useAnalyseStore((s) => s.sets);
+  const moveSet = useAnalyseStore((s) => s.moveSet);
   const [hiddenSetIds, setHiddenSetIds] = useState<Set<string>>(new Set());
+  const [draggedSetId, setDraggedSetId] = useState<string | null>(null);
+  const [dragOverSetId, setDragOverSetId] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number; containerWidth: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -281,8 +284,46 @@ export function AnalyseLightnessChart() {
         <p className="text-2xs font-medium uppercase tracking-wide text-ink-faint">Color scales</p>
         {sets.map((s) => {
           const count = s.swatches.filter((sw) => sw.hex !== '').length;
+          const reorderable = sets.length > 1;
           return (
-            <div key={s.id} className="flex items-center gap-2">
+            <div
+              key={s.id}
+              className={`group flex items-center gap-1 rounded transition-opacity ${
+                draggedSetId === s.id ? 'opacity-40' : ''
+              } ${dragOverSetId === s.id && draggedSetId !== s.id ? 'ring-2 ring-inset ring-accent' : ''}`}
+              onDragOver={(e) => {
+                if (!reorderable || !draggedSetId) return;
+                e.preventDefault();
+                setDragOverSetId(s.id);
+              }}
+              onDragLeave={() => setDragOverSetId((id) => (id === s.id ? null : id))}
+              onDrop={(e) => {
+                if (!reorderable) return;
+                e.preventDefault();
+                if (draggedSetId && draggedSetId !== s.id) moveSet(draggedSetId, s.id);
+                setDraggedSetId(null);
+                setDragOverSetId(null);
+              }}
+            >
+              {reorderable && (
+                <div
+                  draggable
+                  onDragStart={(e) => {
+                    setDraggedSetId(s.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragEnd={() => {
+                    setDraggedSetId(null);
+                    setDragOverSetId(null);
+                  }}
+                  aria-label={`Reorder ${s.name || 'color scale'}`}
+                  // mr-3 (not just the row's own gap-1) so this doesn't sit inside the
+                  // Switch's own after:-inset-x-3 expanded hit target right next to it.
+                  className="mr-3 flex flex-shrink-0 cursor-grab items-center text-ink-faint opacity-0 transition active:cursor-grabbing group-hover:opacity-70"
+                >
+                  <GripVertical className="size-3.5" />
+                </div>
+              )}
               <Switch
                 id={`set-visible-${s.id}`}
                 size="sm"
