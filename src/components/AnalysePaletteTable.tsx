@@ -1,11 +1,12 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Pencil } from 'lucide-react';
+import { GripVertical, Pencil } from 'lucide-react';
 import type { AnalyseSwatch } from '@/types/analyse';
 import { useAnalyseStore } from '@/store/useAnalyseStore';
 import { readableTextColor } from '@/lib/color/contrast';
 import { labLightness } from '@/lib/color/lightnessPlanner';
 import { normalizeToHex } from '@/lib/color/parse';
 import { scanImageForColorScales, type ScannedToken } from '@/lib/color/imageHexScan';
+import { parseImportedPalette } from '@/lib/color/paletteImport';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -338,6 +339,173 @@ function ScanImageDialog({ trigger }: { trigger: ReactNode }) {
 }
 
 /**
+ * Standalone modal for building color scales from an uploaded JSON file
+ * instead of typing them in - same review-before-creating shape as
+ * ScanImageDialog above (parse -> one editable draft scale per group found
+ * -> "Create" applies them all as one undo step), just fed by
+ * lib/color/paletteImport.ts's JSON parsing instead of OCR. A genuine Figma
+ * variables export (REST API shape, a flat community-plugin export, or
+ * Sorti's own Figma Variables export - see lib/color/figmaVariablesImport.ts)
+ * resolves RGBA values to hex and skips alias variables without attempting
+ * to follow the reference chain, surfacing how many were skipped/invalid
+ * alongside the usual "found N colors" summary. Anything else falls back to
+ * a generic nested-object walk for most other "design tokens" JSON files.
+ */
+function ImportJsonDialog({ trigger }: { trigger: ReactNode }) {
+  const createSet = useAnalyseStore((s) => s.createSet);
+  const [open, setOpen] = useState(false);
+  const [groups, setGroups] = useState<ScannedGroupDraft[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setGroups([]);
+      setMessage(null);
+    }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (groups.length === 0 || groups.some((g) => !g.name.trim())) return;
+    for (const group of groups) {
+      createSet(group.name.trim(), parseTokensText(group.tokensText));
+    }
+    handleOpenChange(false);
+  }
+
+  async function importFile(file: File) {
+    setMessage(null);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      setMessage(`Couldn't parse "${file.name}" as JSON - check it's valid JSON and try again.`);
+      return;
+    }
+
+    const { groups: allGroups, figmaSummary } = parseImportedPalette(parsed);
+    const found = allGroups.filter((g) => g.tokens.length > 0);
+    const totalTokens = found.reduce((sum, g) => sum + g.tokens.length, 0);
+    const skippedCount = figmaSummary?.skippedAliases.length ?? 0;
+    const invalidCount = figmaSummary?.invalid.length ?? 0;
+
+    if (totalTokens === 0) {
+      setMessage(
+        skippedCount > 0 || invalidCount > 0
+          ? `No literal colors found - ${skippedCount} alias${skippedCount === 1 ? '' : 'es'} and ${invalidCount} invalid value${invalidCount === 1 ? '' : 's'} skipped.`
+          : "Couldn't find any colors in that file."
+      );
+      return;
+    }
+
+    setGroups((prev) => [
+      ...prev,
+      ...found.map((g, i) => ({
+        id: `${Date.now()}_${i}`,
+        name: g.name,
+        tokensText: formatTokensText(g.tokens.map((t) => ({ name: t.name ?? '', hex: t.hex }))),
+      })),
+    ]);
+
+    const parts = [`Found ${totalTokens} color${totalTokens === 1 ? '' : 's'} across ${found.length} scale${found.length === 1 ? '' : 's'}`];
+    if (skippedCount > 0) parts.push(`${skippedCount} alias${skippedCount === 1 ? '' : 'es'} skipped`);
+    if (invalidCount > 0) parts.push(`${invalidCount} invalid`);
+    setMessage(`${parts.join(', ')} - review below before creating.`);
+  }
+
+  function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) importFile(file);
+  }
+
+  function updateGroup(id: string, patch: Partial<Pick<ScannedGroupDraft, 'name' | 'tokensText'>>) {
+    setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  }
+
+  function removeGroup(id: string) {
+    setGroups((prev) => prev.filter((g) => g.id !== id));
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Import JSON</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => e.key === 'Enter' && fileInputRef.current?.click()}
+            className="cursor-pointer rounded-lg border border-dashed border-border-strong px-4 py-6 text-center transition hover:border-accent focus-visible:border-accent focus-visible:outline-none"
+          >
+            <p className="text-sm font-medium text-ink">Click to upload a .json file</p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleFileSelected}
+              className="hidden"
+              aria-label="Upload JSON file of colors"
+            />
+          </div>
+
+          {message && <p className="text-2xs text-ink-faint">{message}</p>}
+
+          {groups.length > 0 && (
+            <div className="flex flex-col gap-2">
+              {groups.map((group) => (
+                <div key={group.id} className="flex flex-col gap-1.5 rounded-lg border border-border px-3 py-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={group.name}
+                      onChange={(e) => updateGroup(group.id, { name: e.target.value })}
+                      placeholder="Scale name"
+                      aria-label="Scale name"
+                      required
+                      className="h-7 flex-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeGroup(group.id)}
+                      aria-label={`Remove ${group.name || 'this scale'}`}
+                      className="flex-shrink-0 text-ink-faint transition hover:text-warn"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <textarea
+                    value={group.tokensText}
+                    onChange={(e) => updateGroup(group.id, { tokensText: e.target.value })}
+                    aria-label={`Tokens for ${group.name || 'this scale'}`}
+                    rows={Math.min(Math.max(group.tokensText.split('\n').length, 2), 8)}
+                    className="w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-1.5 font-mono text-2xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => handleOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={groups.length === 0}>
+              Create {groups.length > 1 ? `${groups.length} color scales` : 'color scale'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
  * One swatch, styled to match Create > Palette's own step cells
  * (LightnessContrastSteps.tsx's `Cell`: a ~71px colored block). A name is
  * optional; a hex is the only thing actually required. Before a valid hex
@@ -527,11 +695,27 @@ function SetRow({
   name,
   swatches,
   isFirst,
+  reorderable,
+  isDragged,
+  isDragOver,
+  onDragStartRow,
+  onDragEndRow,
+  onDragOverRow,
+  onDragLeaveRow,
+  onDropRow,
 }: {
   setId: string;
   name: string;
   swatches: AnalyseSwatch[];
   isFirst: boolean;
+  reorderable: boolean;
+  isDragged: boolean;
+  isDragOver: boolean;
+  onDragStartRow: () => void;
+  onDragEndRow: () => void;
+  onDragOverRow: () => void;
+  onDragLeaveRow: () => void;
+  onDropRow: () => void;
 }) {
   const renameSet = useAnalyseStore((s) => s.renameSet);
   const removeSet = useAnalyseStore((s) => s.removeSet);
@@ -539,8 +723,38 @@ function SetRow({
   const [isEditingName, setIsEditingName] = useState(false);
 
   return (
-    <div className={`flex min-h-16 ${isFirst ? '' : 'border-t border-border'}`}>
-      <div className="sticky left-0 z-10 flex w-32 flex-shrink-0 flex-col justify-center gap-1 bg-surface px-3 py-2">
+    <div
+      className={`group flex min-h-16 transition-opacity ${isFirst ? '' : 'border-t border-border'} ${
+        isDragged ? 'opacity-40' : ''
+      } ${isDragOver ? 'ring-2 ring-inset ring-accent' : ''}`}
+      onDragOver={(e) => {
+        if (!reorderable) return;
+        e.preventDefault();
+        onDragOverRow();
+      }}
+      onDragLeave={onDragLeaveRow}
+      onDrop={(e) => {
+        if (!reorderable) return;
+        e.preventDefault();
+        onDropRow();
+      }}
+    >
+      <div className="sticky left-0 z-10 flex w-32 flex-shrink-0 items-center gap-1 bg-surface pl-1 pr-3 py-2">
+        {reorderable && (
+          <div
+            draggable
+            onDragStart={(e) => {
+              onDragStartRow();
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragEnd={onDragEndRow}
+            aria-label={`Reorder ${name || 'color scale'}`}
+            className="flex flex-shrink-0 cursor-grab items-center text-ink-faint opacity-0 transition active:cursor-grabbing group-hover:opacity-70"
+          >
+            <GripVertical className="size-3.5" />
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
         <div className="flex items-center gap-1">
           {isEditingName ? (
             <Input
@@ -593,6 +807,7 @@ function SetRow({
         <span className="font-mono text-2xs text-ink-muted">
           {swatches.length} token{swatches.length === 1 ? '' : 's'}
         </span>
+        </div>
       </div>
       <div className="flex">
         {swatches.map((sw) => (
@@ -614,6 +829,9 @@ function SetRow({
  */
 export function AnalysePaletteTable() {
   const sets = useAnalyseStore((s) => s.sets);
+  const moveSet = useAnalyseStore((s) => s.moveSet);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   if (sets.length === 0) {
     return (
@@ -622,6 +840,7 @@ export function AnalysePaletteTable() {
         <div className="flex items-center gap-2">
           <AddSetDialog trigger={<Button variant="outline" size="sm">Add color scale</Button>} />
           <ScanImageDialog trigger={<Button variant="outline" size="sm">Scan image</Button>} />
+          <ImportJsonDialog trigger={<Button variant="outline" size="sm">Import JSON</Button>} />
         </div>
       </div>
     );
@@ -631,12 +850,34 @@ export function AnalysePaletteTable() {
     <div className="flex min-h-0 flex-col gap-3">
       <div className="overflow-x-auto rounded-md border border-border">
         {sets.map((s, i) => (
-          <SetRow key={s.id} setId={s.id} name={s.name} swatches={s.swatches} isFirst={i === 0} />
+          <SetRow
+            key={s.id}
+            setId={s.id}
+            name={s.name}
+            swatches={s.swatches}
+            isFirst={i === 0}
+            reorderable={sets.length > 1}
+            isDragged={draggedId === s.id}
+            isDragOver={dragOverId === s.id && draggedId !== s.id}
+            onDragStartRow={() => setDraggedId(s.id)}
+            onDragEndRow={() => {
+              setDraggedId(null);
+              setDragOverId(null);
+            }}
+            onDragOverRow={() => setDragOverId(s.id)}
+            onDragLeaveRow={() => setDragOverId((id) => (id === s.id ? null : id))}
+            onDropRow={() => {
+              if (draggedId && draggedId !== s.id) moveSet(draggedId, s.id);
+              setDraggedId(null);
+              setDragOverId(null);
+            }}
+          />
         ))}
       </div>
       <div className="flex items-center gap-2">
         <AddSetDialog trigger={<Button variant="outline" size="sm">Add color scale</Button>} />
         <ScanImageDialog trigger={<Button variant="outline" size="sm">Scan image</Button>} />
+        <ImportJsonDialog trigger={<Button variant="outline" size="sm">Import JSON</Button>} />
       </div>
     </div>
   );

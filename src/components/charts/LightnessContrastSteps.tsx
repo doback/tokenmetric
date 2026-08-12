@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { GripVertical } from 'lucide-react';
 import type { BrandColor, StepNamingMode } from '@/types/color';
 import { generateRampAtSteps } from '@/lib/color/ramp';
 import { contrastRatio, wcagLevelForText, type WcagLevel } from '@/lib/color/contrast';
@@ -12,6 +13,13 @@ interface Props {
   steps: number[];
   /** 'index' shows Tailwind-style 100/200/300..., 'value' shows the step's actual L*. */
   namingMode: StepNamingMode;
+  /**
+   * Drag-to-reorder for the rows below - repositions `id` to sit at `toId`'s
+   * current index. Core and secondary colors can be freely interleaved here;
+   * the left sidebar keeps them in two separate sections regardless (see
+   * AppShell's `allColors` / `movePaletteItem`). Omit to render read-only.
+   */
+  onReorder?: (id: string, toId: string) => void;
 }
 
 interface StepCell {
@@ -113,12 +121,28 @@ function ColorRow({
   steps,
   namingMode,
   isFirst,
+  onReorder,
+  isDragged,
+  isDragOver,
+  onDragStartRow,
+  onDragEndRow,
+  onDragOverRow,
+  onDragLeaveRow,
+  onDropRow,
 }: {
   color: BrandColor;
   background: string;
   steps: number[];
   namingMode: StepNamingMode;
   isFirst: boolean;
+  onReorder?: (id: string, toId: string) => void;
+  isDragged: boolean;
+  isDragOver: boolean;
+  onDragStartRow: () => void;
+  onDragEndRow: () => void;
+  onDragOverRow: () => void;
+  onDragLeaveRow: () => void;
+  onDropRow: () => void;
 }) {
   const cells = useMemo<StepCell[]>(() => {
     const ramp = generateRampAtSteps(color.hex, steps);
@@ -137,17 +161,48 @@ function ColorRow({
   }, [color.hex, background, steps, namingMode]);
 
   return (
-    <div className={`flex ${isFirst ? '' : 'border-t border-border'}`}>
-      <div className="sticky left-0 z-10 flex w-32 flex-shrink-0 flex-col justify-center bg-surface px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span
-            className="h-3 w-3 flex-shrink-0 rounded-full border border-border-strong"
-            style={{ backgroundColor: color.hex }}
-            aria-hidden
-          />
-          <span className="truncate text-xs font-semibold text-ink">{color.name}</span>
+    <div
+      className={`group flex transition-opacity ${isFirst ? '' : 'border-t border-border'} ${
+        isDragged ? 'opacity-40' : ''
+      } ${isDragOver ? 'ring-2 ring-inset ring-accent' : ''}`}
+      onDragOver={(e) => {
+        if (!onReorder) return;
+        e.preventDefault();
+        onDragOverRow();
+      }}
+      onDragLeave={onDragLeaveRow}
+      onDrop={(e) => {
+        if (!onReorder) return;
+        e.preventDefault();
+        onDropRow();
+      }}
+    >
+      <div className="sticky left-0 z-10 flex w-32 flex-shrink-0 items-center gap-1.5 bg-surface pl-1 pr-3 py-2">
+        {onReorder && (
+          <div
+            draggable
+            onDragStart={(e) => {
+              onDragStartRow();
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragEnd={onDragEndRow}
+            aria-label={`Reorder ${color.name}`}
+            className="flex flex-shrink-0 cursor-grab items-center text-ink-faint opacity-0 transition active:cursor-grabbing group-hover:opacity-70"
+          >
+            <GripVertical className="size-3.5" />
+          </div>
+        )}
+        <div className="flex min-w-0 flex-col justify-center">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-3 w-3 flex-shrink-0 rounded-full border border-border-strong"
+              style={{ backgroundColor: color.hex }}
+              aria-hidden
+            />
+            <span className="truncate text-xs font-semibold text-ink">{color.name}</span>
+          </div>
+          <div className="mt-1 font-mono text-2xs text-ink-muted">Base — {color.hex}</div>
         </div>
-        <div className="mt-1 font-mono text-2xs text-ink-muted">Base — {color.hex}</div>
       </div>
       <div className="flex">
         {cells.map((cell) => (
@@ -167,7 +222,10 @@ function ColorRow({
  * roadmap, expanded into a full tonal scale per color rather than just the
  * base value.
  */
-export function LightnessContrastSteps({ colors, background, steps, namingMode }: Props) {
+export function LightnessContrastSteps({ colors, background, steps, namingMode, onReorder }: Props) {
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
   if (colors.length === 0) {
     return (
       <div className="flex h-32 items-center justify-center rounded border border-dashed border-border text-sm text-ink-faint">
@@ -181,6 +239,7 @@ export function LightnessContrastSteps({ colors, background, steps, namingMode }
       <p className="text-2xs text-ink-faint">
         Your palette is generated from your core colours and lightness scale, creating consistent, predictable
         colours with built-in accessibility. The highlighted swatch indicates the default colour for each palette.
+        {onReorder && ' Drag a row by its handle to reorder.'}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Legend />
@@ -195,6 +254,21 @@ export function LightnessContrastSteps({ colors, background, steps, namingMode }
             steps={steps}
             namingMode={namingMode}
             isFirst={i === 0}
+            onReorder={onReorder}
+            isDragged={draggedId === color.id}
+            isDragOver={dragOverId === color.id && draggedId !== color.id}
+            onDragStartRow={() => setDraggedId(color.id)}
+            onDragEndRow={() => {
+              setDraggedId(null);
+              setDragOverId(null);
+            }}
+            onDragOverRow={() => setDragOverId(color.id)}
+            onDragLeaveRow={() => setDragOverId((id) => (id === color.id ? null : id))}
+            onDropRow={() => {
+              if (draggedId && draggedId !== color.id) onReorder?.(draggedId, color.id);
+              setDraggedId(null);
+              setDragOverId(null);
+            }}
           />
         ))}
       </div>

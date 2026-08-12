@@ -4,6 +4,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { activeBackground, type PlannerCandidate } from '@/types/color';
 import { buildReadout } from '@/lib/color/analysisSpace';
 import { derivedPaletteSteps } from '@/lib/color/lightnessPlanner';
+import { resolvePaletteOrder } from '@/lib/color/paletteOrder';
 import { secondaryColorsToBrandColors } from '@/lib/color/secondaryColors';
 import { buildColorTokens, buildCssVariables, buildFigmaVariablesExport, buildJsTokens } from '@/lib/color/tokenExport';
 import { colorBlindnessFilterStyle } from '@/lib/colorBlindness';
@@ -34,6 +35,7 @@ export function AppShell() {
 
   const project = useProjectStore((s) => s.project);
   const setCandidatesInStore = useProjectStore((s) => s.setCandidates);
+  const moveColor = useProjectStore((s) => s.moveColor);
   // Whichever of light/dark mode is currently selected - the single value
   // that actually drives contrast math everywhere below (lib/types/color.ts).
   const background = activeBackground(project);
@@ -46,19 +48,27 @@ export function AppShell() {
   // would just be a duplicate point on a step the user can't independently
   // adjust anyway.
   const secondaryBrandColors = useMemo(() => secondaryColorsToBrandColors(project), [project]);
-  const allColors = useMemo(
-    () => [...project.colors, ...secondaryBrandColors],
-    [project.colors, secondaryBrandColors]
-  );
+  // The single order both the sidebar and the tabs below derive their
+  // display order from (see lib/color/paletteOrder.ts) - core and secondary
+  // colors freely interleaved, since only the sidebar cares about keeping
+  // them in two separate sections (it filters this down per-section itself).
+  const orderedIds = useMemo(() => resolvePaletteOrder(project), [project]);
 
-  // Deliberately kept in `project.colors`' own order (not lightness-sorted)
-  // so the sidebar palette reflects the user's own drag-to-reorder order.
-  // Core-only: PaletteBanner renders secondary colors itself, from the store
-  // directly, so they aren't duplicated here.
-  const readouts = useMemo(
-    () => project.colors.map((color) => buildReadout(color, project)),
-    [project]
-  );
+  const allColors = useMemo(() => {
+    const byId = new Map([...project.colors, ...secondaryBrandColors].map((c) => [c.id, c]));
+    return orderedIds.map((id) => byId.get(id)).filter((c): c is (typeof project.colors)[number] => !!c);
+  }, [orderedIds, project.colors, secondaryBrandColors]);
+
+  // Core-only, in the same shared order - PaletteBanner renders secondary
+  // colors itself (from the store directly, filtered to its own order), so
+  // they aren't duplicated here.
+  const readouts = useMemo(() => {
+    const coreIds = new Set(project.colors.map((c) => c.id));
+    const byId = new Map(project.colors.map((c) => [c.id, c]));
+    return orderedIds
+      .filter((id) => coreIds.has(id))
+      .map((id) => buildReadout(byId.get(id)!, project));
+  }, [orderedIds, project]);
 
   // The candidates themselves live in the persisted store (project.candidates)
   // so they survive a refresh. `history`/`future` stay local/ephemeral -
@@ -208,6 +218,7 @@ export function AppShell() {
                   background={background}
                   steps={paletteSteps}
                   namingMode={project.stepNamingMode}
+                  onReorder={moveColor}
                 />
               </TabsContent>
 

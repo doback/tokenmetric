@@ -5,6 +5,7 @@ import { useProjectStore } from '@/store/useProjectStore';
 import { activeBackground } from '@/types/color';
 import type { BrandColor, ColorReadout, Project, SecondaryAnchor, SecondaryColor } from '@/types/color';
 import { readableTextColor, contrastRatio } from '@/lib/color/contrast';
+import { resolvePaletteOrder } from '@/lib/color/paletteOrder';
 import { anchorOptions, resolveSecondaryColor, type AnchorOption } from '@/lib/color/secondaryColors';
 import { normalizeToHex } from '@/lib/color/parse';
 import { Button } from '@/components/ui/button';
@@ -393,6 +394,16 @@ export function PaletteBanner({ readouts }: Props) {
 
   const options = useMemo(() => anchorOptions(project), [project]);
 
+  // Same shared order the Palette tab drags against (lib/color/paletteOrder.ts),
+  // filtered down to just the secondary colors - so reordering a secondary
+  // color relative to another one in the Palette tab is reflected here too,
+  // even though this section itself has no drag handles of its own yet.
+  const orderedSecondaryColors = useMemo(() => {
+    const order = resolvePaletteOrder(project);
+    const byId = new Map(project.secondaryColors.map((s) => [s.id, s]));
+    return order.map((id) => byId.get(id)).filter((s): s is SecondaryColor => !!s);
+  }, [project]);
+
   // Secondary colors whose anchor was deleted - kept in the list rather than
   // dropped, but easy to lose track of if you're not currently scrolled to
   // them, so the mode switcher below surfaces a count.
@@ -746,7 +757,7 @@ export function PaletteBanner({ readouts }: Props) {
                 <div className="border-t border-border bg-surface-raised/60 px-4 py-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-faint">
                   Secondary colors
                 </div>
-                {project.secondaryColors.map((secondary) =>
+                {orderedSecondaryColors.map((secondary) =>
                   editingSecondaryId === secondary.id ? (
                     <EditableSecondaryRow
                       key={secondary.id}
